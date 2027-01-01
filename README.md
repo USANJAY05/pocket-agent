@@ -36,6 +36,18 @@ The following generated illustration highlights the app's compact iPhone 5s layo
 - **Image Studio:** prompt and generated image preview interface.
 - **Connectors:** app and iOS feature tools with per-connector toggles.
 
+### Screen details
+
+These generated visuals follow the current screen structure, monochrome dark theme, and compact iPhone 5s layout. They are illustrative mockups, not live app captures.
+
+| Live voice | Decision model |
+| --- | --- |
+| <img src="docs/images/package-agent-iphone5s-live-voice.png" alt="Package Agent live voice screen on iPhone 5s" width="420"> | <img src="docs/images/package-agent-iphone5s-decision.png" alt="Package Agent decision screen on iPhone 5s" width="420"> |
+
+| Image Studio | Connectors |
+| --- | --- |
+| <img src="docs/images/package-agent-iphone5s-image-studio.png" alt="Package Agent Image Studio on iPhone 5s" width="420"> | <img src="docs/images/package-agent-iphone5s-connectors.png" alt="Package Agent connectors list on iPhone 5s" width="420"> |
+
 ## Compatibility choice
 
 This starter pins React Native 0.72.17, whose iOS deployment floor is 12.4. React Native 0.73 raised that floor to 13.4, which excludes the iPhone 5s on iOS 12.5.8. The 0.72 line is old and should be treated as a compatibility pin; upgrading requires checking the iOS floor again. `react-native-keychain` stores provider credentials in the iOS Keychain.
@@ -52,7 +64,7 @@ The UI uses native React Native views and text rather than large image assets or
 
 ## Focus Tube handoff
 
-The Focus Tube connector uses iOS URL links and requires no App Group or backend. From chat, ask to open a specific page, such as Usage Limits, History, YouTube Connection, Shorts Management, Video Management, or Backup and Restore. Focus Tube must be installed; it opens in the foreground on that page. This handoff only navigates: it cannot read Focus Tube data or change settings. The app-to-app launch still needs an iPhone build/device check.
+The Focus Tube connector uses iOS URL links and requires no App Group or backend. From chat, ask to open a specific page, such as Usage Limits, History, YouTube Connection, Shorts Management, Video Management, Link Management, or Backup and Restore. Focus Tube must be installed; it opens in the foreground on that page. This handoff only navigates: it cannot read Focus Tube data or change settings. The app-to-app launch still needs an iPhone build/device check.
 
 ## Build and install
 
