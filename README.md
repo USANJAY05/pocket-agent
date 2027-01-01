@@ -1,5 +1,25 @@
 # Packet Agent for iPhone 5s
 
+## App screens
+
+Generated iPhone 5s mockups of Packet Agent’s compact black-and-gray interface. These are illustrative product visuals, not screenshots from a running build.
+
+| Chat | Settings |
+| --- | --- |
+| <img src="docs/images/packet-agent-iphone5s-chat.png" alt="Packet Agent home chat screen with centered model picker, quick prompts, and fixed composer on iPhone 5s" width="340"> | <img src="docs/images/packet-agent-iphone5s-settings.png" alt="Packet Agent settings categories on iPhone 5s" width="340"> |
+
+| Sidebar and chat search | Live voice and photo analysis |
+| --- | --- |
+| <img src="docs/images/packet-agent-iphone5s-sidebar.png" alt="Packet Agent full-screen sidebar with search, pinned chats, recent chats, and account footer on iPhone 5s" width="340"> | <img src="docs/images/packet-agent-iphone5s-live-voice.png" alt="Packet Agent Live voice screen with arc visualizer and photo-analysis callout on iPhone 5s" width="340"> |
+
+| Decisions | Image Studio |
+| --- | --- |
+| <img src="docs/images/packet-agent-iphone5s-decision.png" alt="Packet Agent decision form with options and yes-or-no modes on iPhone 5s" width="340"> | <img src="docs/images/packet-agent-iphone5s-image-studio.png" alt="Packet Agent Image Studio with Nano Banana model picker and image composer on iPhone 5s" width="340"> |
+
+| Connectors | |
+| --- | --- |
+| <img src="docs/images/packet-agent-iphone5s-connectors.png" alt="Packet Agent connectors including calendar, reminders, Notes sharing, web search, flashlight, camera, and unavailable Calculator on iPhone 5s" width="340"> | |
+
 ## Version 1.0.0 and CI builds
 
 Tag a release as `v1.0.0` or run **Build iOS IPAs** manually from GitHub Actions.
@@ -22,26 +42,14 @@ implementations for the app's iOS-only connectors and audio features.
 The GitHub Actions jobs restore only the versions pinned by `package-lock.json`
 and `ios/Podfile.lock`. They do not use API keys or signing credentials.
 
-A compact React Native chat starter designed around the iPhone 5s 4-inch screen. It uses a dark palette, small prompt cards, a lightweight conversation view, a history drawer, Images and More tabs, and provider/model settings.
-
 ## Feature overview
 
-Packet Agent is tuned for the iPhone 5s 4-inch screen and uses a restrained black, white, and gray interface. The following generated illustrations show the current screen layouts; they are product mockups, not captures from a running build.
+Packet Agent is tuned for the iPhone 5s 4-inch screen and uses a restrained black, white, and gray interface.
 
 - **Chat and navigation:** compact chat, fixed composer, full-screen drawer, chat search, pinned chats, and recent chats.
 - **Live voice:** voice activity orb and arc, speaker/earpiece routing, mute, and close controls. When you ask “Can you see this?”, Live can capture a photo and send it for analysis.
 - **Image Studio:** a separate image conversation with its own image model picker and composer.
 - **Connectors:** calendar, reminders, notes sharing, web search, flashlight, camera, and other available actions. Calculator is listed as unavailable because iOS 12 does not let third-party apps launch or control Apple Calculator.
-
-### Current screen layouts
-
-| Sidebar and chat search | Live voice and photo analysis |
-| --- | --- |
-| <img src="docs/images/packet-agent-iphone5s-sidebar.png" alt="Packet Agent full-screen sidebar with search, pinned chats, recent chats, and account footer on iPhone 5s" width="420"> | <img src="docs/images/packet-agent-iphone5s-live-voice.png" alt="Packet Agent Live voice screen with arc visualizer and a callout showing automatic photo analysis on iPhone 5s" width="420"> |
-
-| Image Studio | Important connectors |
-| --- | --- |
-| <img src="docs/images/packet-agent-iphone5s-image-studio.png" alt="Packet Agent Image Studio with Nano Banana picker and image composer on iPhone 5s" width="420"> | <img src="docs/images/packet-agent-iphone5s-connectors.png" alt="Packet Agent connector list showing calendar, reminders, notes, web search, flashlight, camera, and unavailable Calculator on iPhone 5s" width="420"> |
 
 ## Compatibility choice
 
