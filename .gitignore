@@ -1,0 +1,35 @@
+# JavaScript and React Native build output
+node_modules/
+build/
+web/node_modules/
+web/dist/
+web/build/
+
+# Native generated output and local developer state
+ios/Pods/
+ios/build/
+ios/.xcode.env.local
+ios/com.apple.DeveloperTools/
+**/DerivedData/
+*.xcuserstate
+**/xcuserdata/
+*.xccheckout
+*.moved-aside
+*.hmap
+
+# Local logs, packages, archives, and handoff material
+outputs/
+work/
+*.ipa
+*.apk
+*.aab
+*.xcarchive/
+*.log
+*.textClipping
+*.mobileconfig
+
+# Local secrets and machine files
+.env
+.env.*
+!.env.example
+.DS_Store

@@ -1,0 +1,101 @@
+name: Build iOS IPAs
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  ios-12:
+    name: iOS 12.4 unsigned IPA (Xcode 15.4)
+    # GitHub-hosted macOS 14 runners, which carried Xcode 15.4, were retired.
+    # Register the existing Xcode 15.4 UTM guest as a self-hosted runner and
+    # add the `xcode15_4` label before enabling this job.
+    runs-on: [self-hosted, macOS, xcode15_4]
+    env:
+      DEVELOPER_DIR: /Applications/xcode15.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify the legacy toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -F 'Xcode 15.4'
+          node --version
+          pod --version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.24.0
+          cache: npm
+
+      - name: Install locked app dependencies
+        run: npm ci
+
+      - name: Install locked iOS pods
+        run: pod install --deployment --project-directory=ios
+
+      - name: Build for iOS 12.4
+        run: >-
+          xcodebuild -workspace ios/PocketChatNative.xcworkspace
+          -scheme PocketChatNative -configuration Release
+          -destination 'generic/platform=iOS'
+          -derivedDataPath "$RUNNER_TEMP/PackageAgent-iOS12"
+          IPHONEOS_DEPLOYMENT_TARGET=12.4 CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package unsigned IPA
+        run: |
+          scripts/package-unsigned-ipa.sh \
+            "$RUNNER_TEMP/PackageAgent-iOS12/Build/Products/Release-iphoneos/PocketChatNative.app" \
+            "$RUNNER_TEMP/Package-Agent-iOS12-unsigned.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Package-Agent-iOS12-unsigned
+          path: ${{ runner.temp }}/Package-Agent-iOS12-unsigned.ipa
+          if-no-files-found: error
+
+  ios-27:
+    name: iOS 27 SDK unsigned IPA (iOS 15 minimum)
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.24.0
+          cache: npm
+
+      - name: Install locked app dependencies
+        run: npm ci
+
+      - name: Install locked iOS pods
+        run: pod install --deployment --project-directory=ios
+
+      - name: Build with the iOS 27 SDK
+        run: >-
+          xcodebuild -workspace ios/PocketChatNative.xcworkspace
+          -scheme PocketChatNative -configuration Release
+          -destination 'generic/platform=iOS'
+          -derivedDataPath "$RUNNER_TEMP/PackageAgent-iOS27"
+          IPHONEOS_DEPLOYMENT_TARGET=15.0 CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package unsigned IPA
+        run: |
+          scripts/package-unsigned-ipa.sh \
+            "$RUNNER_TEMP/PackageAgent-iOS27/Build/Products/Release-iphoneos/PocketChatNative.app" \
+            "$RUNNER_TEMP/Package-Agent-iOS27-unsigned.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Package-Agent-iOS27-unsigned
+          path: ${{ runner.temp }}/Package-Agent-iOS27-unsigned.ipa
+          if-no-files-found: error
+
+# Android is intentionally not a job yet: this source tree has no android/
+# Gradle project, so there is currently nothing that can produce an APK.
