@@ -1,4 +1,4 @@
-# Package Agent for iPhone 5s
+# Packet Agent for iPhone 5s
 
 ## Version 1.0.0 and CI builds
 
@@ -26,27 +26,22 @@ A compact React Native chat starter designed around the iPhone 5s 4-inch screen.
 
 ## Feature overview
 
-The following generated illustration highlights the app's compact iPhone 5s layout and its main areas. It is a concept showcase, not a screenshot of a running build.
+Packet Agent is tuned for the iPhone 5s 4-inch screen and uses a restrained black, white, and gray interface. The following generated illustrations show the current screen layouts; they are product mockups, not captures from a running build.
 
-![Illustrative Package Agent overview on five iPhone 5s devices, showing chat, live voice, decisions, image studio, and connectors](docs/images/package-agent-iphone5s-feature-overview.png)
+- **Chat and navigation:** compact chat, fixed composer, full-screen drawer, chat search, pinned chats, and recent chats.
+- **Live voice:** voice activity orb and arc, speaker/earpiece routing, mute, and close controls. When you ask “Can you see this?”, Live can capture a photo and send it for analysis.
+- **Image Studio:** a separate image conversation with its own image model picker and composer.
+- **Connectors:** calendar, reminders, notes sharing, web search, flashlight, camera, and other available actions. Calculator is listed as unavailable because iOS 12 does not let third-party apps launch or control Apple Calculator.
 
-- **Chat:** compact conversation view and fixed message composer.
-- **Live voice:** speech interface with voice activity display and call controls.
-- **Decisions:** structured yes/no and option-based decision flow.
-- **Image Studio:** prompt and generated image preview interface.
-- **Connectors:** app and iOS feature tools with per-connector toggles.
+### Current screen layouts
 
-### Screen details
-
-These generated visuals follow the current screen structure, monochrome dark theme, and compact iPhone 5s layout. They are illustrative mockups, not live app captures.
-
-| Live voice | Decision model |
+| Sidebar and chat search | Live voice and photo analysis |
 | --- | --- |
-| <img src="docs/images/package-agent-iphone5s-live-voice.png" alt="Package Agent live voice screen on iPhone 5s" width="420"> | <img src="docs/images/package-agent-iphone5s-decision.png" alt="Package Agent decision screen on iPhone 5s" width="420"> |
+| <img src="docs/images/packet-agent-iphone5s-sidebar.png" alt="Packet Agent full-screen sidebar with search, pinned chats, recent chats, and account footer on iPhone 5s" width="420"> | <img src="docs/images/packet-agent-iphone5s-live-voice.png" alt="Packet Agent Live voice screen with arc visualizer and a callout showing automatic photo analysis on iPhone 5s" width="420"> |
 
-| Image Studio | Connectors |
+| Image Studio | Important connectors |
 | --- | --- |
-| <img src="docs/images/package-agent-iphone5s-image-studio.png" alt="Package Agent Image Studio on iPhone 5s" width="420"> | <img src="docs/images/package-agent-iphone5s-connectors.png" alt="Package Agent connectors list on iPhone 5s" width="420"> |
+| <img src="docs/images/packet-agent-iphone5s-image-studio.png" alt="Packet Agent Image Studio with Nano Banana picker and image composer on iPhone 5s" width="420"> | <img src="docs/images/packet-agent-iphone5s-connectors.png" alt="Packet Agent connector list showing calendar, reminders, notes, web search, flashlight, camera, and unavailable Calculator on iPhone 5s" width="420"> |
 
 ## Compatibility choice
 

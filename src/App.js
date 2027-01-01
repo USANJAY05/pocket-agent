@@ -36,7 +36,7 @@ import { APP_AGENT_TOOLS, CONNECTOR_TOOLS, appToolsForRequest, isAgentToolReques
 const Native = NativeModules.PocketAudio;
 const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const CONNECTOR_ITEMS = [
-  { id: "flashlight", title: "Flashlight", api: "AVFoundation torch", detail: "Switch the rear LED on or off while Package Agent is open.", state: "ready", pattern: /\b(flashlight|torch)\b/ },
+  { id: "flashlight", title: "Flashlight", api: "AVFoundation torch", detail: "Switch the rear LED on or off while Packet Agent is open.", state: "ready", pattern: /\b(flashlight|torch)\b/ },
   { id: "bluetooth", title: "Bluetooth", api: "No radio toggle API", detail: "This app does not control Bluetooth or connect to accessories. iOS exposes no app switch for the system radio.", state: "limited", pattern: /\bbluetooth\b/ },
   { id: "wifi", title: "Wi-Fi", api: "No radio toggle API", detail: "This app cannot switch Wi-Fi on or off. Joining a named network would need a separate explicit flow, which is not implemented.", state: "limited", pattern: /\bwi[ -]?fi\b/ },
   { id: "airplane", title: "Airplane Mode", api: "No public toggle API", detail: "Only the user can change this in Control Center or Settings.", state: "blocked", pattern: /\bairplane mode\b/ },
@@ -54,19 +54,20 @@ const CONNECTOR_ITEMS = [
   { id: "messages", title: "Messages", api: "iOS share sheet", detail: "Open Messages or hand user-approved text to the share sheet so the user can choose a recipient and tap Send. Existing SMS/iMessage history cannot be read by this app.", state: "limited", pattern: /\b(messages?|texts?|sms|imessages?)\b/ },
   { id: "websearch", title: "Web search", api: "Firecrawl + DuckDuckGo", detail: "Keyless Firecrawl provides general web search. DuckDuckGo Instant Answers is a narrower fallback for direct facts and topic summaries; it is not a full search-results API.", state: "limited", pattern: /\b(web search|search the web|search online|search the internet|browse the web|research the web|research online|latest news|current news|recent news)\b/ },
   { id: "speech", title: "Speech", api: "Speech / AVFoundation", detail: "Voice typing and read-aloud are available in the app.", state: "ready", pattern: /\b(dictate|transcribe|read aloud|speak this|text to speech)\b/ },
-  { id: "notifications", title: "App notifications", api: "UserNotifications", detail: "Schedule or cancel Package Agent notifications after permission.", state: "ready", pattern: /\b(notification|wake me)\b/ },
+  { id: "notifications", title: "App notifications", api: "UserNotifications", detail: "Schedule or cancel Packet Agent notifications after permission.", state: "ready", pattern: /\b(notification|wake me)\b/ },
   { id: "weather", title: "Weather", api: "Third-party weather service", detail: "Apple WeatherKit is unavailable on iOS 12; an external service would be needed.", state: "unavailable", pattern: /\b(weather|forecast|temperature outside)\b/ },
   { id: "notes", title: "Apple Notes", api: "iOS Share Sheet", detail: "Text can be shared to Notes for you to save; no direct Notes database API exists.", state: "limited", pattern: /\b(apple notes|notes app|save.*note|create.*note)\b/ },
+  { id: "calculator", title: "Calculator", api: "No public iOS 12 app-launch API", detail: "Packet Agent can answer calculations in chat, but iOS 12 does not provide a supported way to open or control Apple Calculator.", state: "unavailable", pattern: /\bcalculator\b/ },
   { id: "touchid", title: "Touch ID", api: "Local Authentication", detail: "Request Touch ID authentication; the app never receives fingerprint data.", state: "ready", pattern: /\b(touch ?id|fingerprint|authenticate me)\b/ },
   { id: "github", title: "GitHub", api: "GitHub REST API + personal access token", detail: "List your repositories and issues, and create an issue after confirmation. The token is checked and stored in iOS Keychain; GitHub permissions still depend on the token you provide.", state: "ready", pattern: /\b(github|git hub|repositories|repository|pull requests?|issues?)\b/ },
-  { id: "device", title: "Device controls", api: "UIKit / AVAudioSession", detail: "Read battery, brightness, Low Power Mode, and system volume; change screen brightness and Package Agent Live playback gain or microphone mute. iOS keeps system volume and Low Power Mode switches under user control.", state: "limited", pattern: /\b(battery|brightness|screen brightness|low power mode|live audio|agent volume|voice volume|audio volume|system volume|iphone volume|device volume|microphone|mic)\b/ },
-  { id: "clock", title: "Clock", api: "UserNotifications + local stopwatch", detail: "Start, list, update, and cancel Package Agent notification timers; run a saved Package Agent stopwatch. iOS 12 does not let third-party apps manage Apple Clock alarms, stopwatch, or bedtime.", state: "limited", pattern: /\b(clock|alarm|stopwatch|bedtime|timer|countdown)\b/ },
+  { id: "device", title: "Device controls", api: "UIKit / AVAudioSession", detail: "Read battery, brightness, Low Power Mode, and system volume; change screen brightness and Packet Agent Live playback gain or microphone mute. iOS keeps system volume and Low Power Mode switches under user control.", state: "limited", pattern: /\b(battery|brightness|screen brightness|low power mode|live audio|agent volume|voice volume|audio volume|system volume|iphone volume|device volume|microphone|mic)\b/ },
+  { id: "clock", title: "Clock", api: "UserNotifications + local stopwatch", detail: "Start, list, update, and cancel Packet Agent notification timers; run a saved Packet Agent stopwatch. iOS 12 does not let third-party apps manage Apple Clock alarms, stopwatch, or bedtime.", state: "limited", pattern: /\b(clock|alarm|stopwatch|bedtime|timer|countdown)\b/ },
   { id: "focustube", title: "Focus Tube", api: "iOS page handoff", detail: "Open a selected Focus Tube page on this iPhone. Page handoff does not read app data or change settings.", state: "limited", pattern: /\bfocus\s*tube\b|\bfocustube\b/ },
   { id: "openapps", title: "Open apps", api: "Public iOS URL schemes", detail: "Open Safari, Maps, or Mail. iOS does not expose a general installed-app launcher; Calculator is not supported by a public iOS 12 URL scheme.", state: "limited", pattern: /\bopen\s+(?:the\s+)?(?:safari|maps|mail)\b/ },
-  { id: "screenrecord", title: "Screen tools", api: "ReplayKit", detail: "Capture or record Package Agent's own screen. iOS does not let the app record other apps.", state: "limited", pattern: /\b(screen recording|record my screen|record this app|screen capture|screenshot|take a screen shot)\b/ },
+  { id: "screenrecord", title: "Screen tools", api: "ReplayKit", detail: "Capture or record Packet Agent's own screen. iOS does not let the app record other apps.", state: "limited", pattern: /\b(screen recording|record my screen|record this app|screen capture|screenshot|take a screen shot)\b/ },
 ];
 const DEFAULT_CONNECTORS = CONNECTOR_ITEMS.reduce((result, item) => {
-  result[item.id] = item.id !== "github";
+  result[item.id] = !["github", "calculator"].includes(item.id);
   return result;
 }, {});
 const defaults = {
@@ -847,7 +848,7 @@ function App() {
       return JSON.stringify(result);
     }
     if (name === "explain_unavailable_ios_control") {
-      return `No action was taken. iOS 12 does not provide this app a supported way to ${String(args.feature || "control that system feature")}. System volume can be changed by the user with iPhone buttons or an MPVolumeView control; Low Power Mode and system-wide screen recording must be operated by the user. Package Agent cannot launch arbitrary apps or the built-in Calculator.`;
+      return `No action was taken. iOS 12 does not provide this app a supported way to ${String(args.feature || "control that system feature")}. System volume can be changed by the user with iPhone buttons or an MPVolumeView control; Low Power Mode and system-wide screen recording must be operated by the user. Packet Agent cannot launch arbitrary apps or the built-in Calculator.`;
     }
     if (name === "get_battery_status") {
       if (!Native?.getBatteryStatus) throw new Error("Battery status is unavailable in this build.");
@@ -875,6 +876,7 @@ function App() {
         youtube_connection: "youtube",
         shorts_management: "shorts",
         video_management: "video",
+        link_management: "links",
         backup_restore: "backup",
       };
       const path = pagePaths[page];
@@ -893,6 +895,7 @@ function App() {
         youtube_connection: "YouTube Connection",
         shorts_management: "Shorts Management",
         video_management: "Video Management",
+        link_management: "Link Management",
         backup_restore: "Backup and Restore",
       };
       return `Opened Focus Tube ${pageNames[page]}. No settings were changed.`;
@@ -968,12 +971,12 @@ function App() {
       if (!Number.isFinite(seconds) || seconds < 1 || seconds > 86400) throw new Error("Timer duration must be between 1 second and 24 hours.");
       const label = String(args.label || "Timer").trim().slice(0, 100) || "Timer";
       const fireDate = new Date(Date.now() + seconds * 1000).toISOString();
-      const result = await Native.scheduleLocalNotification({ title: `${label} finished`, body: "Your Package Agent timer is done.", fireDate, category: "timer", label });
+      const result = await Native.scheduleLocalNotification({ title: `${label} finished`, body: "Your Packet Agent timer is done.", fireDate, category: "timer", label });
       if (result?.identifier) setSettings((previous) => ({
         ...previous,
         activeTimers: [...(previous.activeTimers || []), { identifier: result.identifier, label, fireDate }].slice(-20),
       }));
-      return JSON.stringify({ timer: label, durationSeconds: seconds, notification: result, note: "This uses Package Agent notifications, not Apple Clock." });
+      return JSON.stringify({ timer: label, durationSeconds: seconds, notification: result, note: "This uses Packet Agent notifications, not Apple Clock." });
     }
     if (name === "cancel_app_timer") {
       if (!Native?.cancelLocalNotification) throw new Error("App timer cancellation is unavailable in this build.");
@@ -982,9 +985,9 @@ function App() {
       const requestedLabel = String(args.label || "").trim().toLowerCase();
       const timer = activeTimers.find((item) => item.identifier === requestedIdentifier)
         || (requestedLabel ? activeTimers.find((item) => item.label.toLowerCase() === requestedLabel) : activeTimers[activeTimers.length - 1]);
-      if (!requestedIdentifier && !timer) return "There is no active Package Agent timer to cancel.";
+      if (!requestedIdentifier && !timer) return "There is no active Packet Agent timer to cancel.";
       const identifier = requestedIdentifier || timer.identifier;
-      if (!timer) return "That identifier is not an active Package Agent timer. Apple Clock timers cannot be cancelled by this app.";
+      if (!timer) return "That identifier is not an active Packet Agent timer. Apple Clock timers cannot be cancelled by this app.";
       const result = await Native.cancelLocalNotification(identifier);
       setSettings((previous) => ({ ...previous, activeTimers: (previous.activeTimers || []).filter((item) => item.identifier !== identifier) }));
       return JSON.stringify({ cancelled: true, timer: timer?.label || "Timer", result });
@@ -1003,7 +1006,7 @@ function App() {
         })
         .filter((item) => Number.isFinite(new Date(item.fireDate).getTime()) && new Date(item.fireDate).getTime() > now);
       setSettings((previous) => ({ ...previous, activeTimers: timers.map(({ identifier, label, fireDate }) => ({ identifier, label, fireDate })) }));
-      return timers.length ? JSON.stringify({ timers, count: timers.length, scope: "Package Agent timers only" }) : "There are no pending Package Agent timers.";
+      return timers.length ? JSON.stringify({ timers, count: timers.length, scope: "Packet Agent timers only" }) : "There are no pending Packet Agent timers.";
     }
     if (name === "update_app_timer") {
       if (!Native?.listLocalNotifications || !Native?.scheduleLocalNotification || !Native?.cancelLocalNotification)
@@ -1017,34 +1020,34 @@ function App() {
       const requestedLabel = String(args.label || "").trim().toLowerCase();
       const matches = timers.filter((item) => (!requestedId || item.identifier === requestedId) && (!requestedLabel || String(item.label || "").toLowerCase() === requestedLabel));
       const target = matches.length === 1 ? matches[0] : !requestedId && !requestedLabel && timers.length === 1 ? timers[0] : null;
-      if (!target) throw new Error(timers.length > 1 ? "Several app timers are pending. Specify the timer label to change." : "There is no matching pending Package Agent timer to change.");
+      if (!target) throw new Error(timers.length > 1 ? "Several app timers are pending. Specify the timer label to change." : "There is no matching pending Packet Agent timer to change.");
       const label = String(target.label || "Timer").trim().slice(0, 100) || "Timer";
       const fireDate = new Date(Date.now() + seconds * 1000).toISOString();
-      const created = await Native.scheduleLocalNotification({ title: `${label} finished`, body: "Your Package Agent timer is done.", fireDate, category: "timer", label });
+      const created = await Native.scheduleLocalNotification({ title: `${label} finished`, body: "Your Packet Agent timer is done.", fireDate, category: "timer", label });
       await Native.cancelLocalNotification(target.identifier);
       setSettings((previous) => ({ ...previous, activeTimers: [...(previous.activeTimers || []).filter((item) => item.identifier !== target.identifier), { identifier: created.identifier, label, fireDate }].slice(-20) }));
-      return JSON.stringify({ updated: true, timer: label, durationSeconds: seconds, note: "Package Agent timer; separate from Apple Clock." });
+      return JSON.stringify({ updated: true, timer: label, durationSeconds: seconds, note: "Packet Agent timer; separate from Apple Clock." });
     }
     if (name === "start_app_stopwatch") {
       if (Number(settings.appStopwatchStartedAt) > 0) {
-        return JSON.stringify({ running: true, elapsedSeconds: Math.max(0, Math.floor((Date.now() - Number(settings.appStopwatchStartedAt)) / 1000)), note: "The existing Package Agent stopwatch was already running; it was not reset." });
+        return JSON.stringify({ running: true, elapsedSeconds: Math.max(0, Math.floor((Date.now() - Number(settings.appStopwatchStartedAt)) / 1000)), note: "The existing Packet Agent stopwatch was already running; it was not reset." });
       }
       const startedAt = Date.now();
       setSettings((previous) => Number(previous.appStopwatchStartedAt) > 0
         ? previous
         : { ...previous, appStopwatchStartedAt: startedAt });
-      return JSON.stringify({ running: true, elapsedSeconds: 0, note: "Package Agent stopwatch started; separate from Apple Clock." });
+      return JSON.stringify({ running: true, elapsedSeconds: 0, note: "Packet Agent stopwatch started; separate from Apple Clock." });
     }
     if (name === "get_app_stopwatch") {
       const startedAt = Number(settings.appStopwatchStartedAt) || 0;
-      return JSON.stringify({ running: startedAt > 0, elapsedSeconds: startedAt > 0 ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0, note: "Package Agent stopwatch; separate from Apple Clock." });
+      return JSON.stringify({ running: startedAt > 0, elapsedSeconds: startedAt > 0 ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0, note: "Packet Agent stopwatch; separate from Apple Clock." });
     }
     if (name === "stop_app_stopwatch") {
       const startedAt = Number(settings.appStopwatchStartedAt) || 0;
-      if (startedAt <= 0) return JSON.stringify({ running: false, elapsedSeconds: 0, note: "The Package Agent stopwatch was not running." });
+      if (startedAt <= 0) return JSON.stringify({ running: false, elapsedSeconds: 0, note: "The Packet Agent stopwatch was not running." });
       const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
       setSettings((previous) => ({ ...previous, appStopwatchStartedAt: 0 }));
-      return JSON.stringify({ running: false, elapsedSeconds, note: "Package Agent stopwatch stopped; separate from Apple Clock." });
+      return JSON.stringify({ running: false, elapsedSeconds, note: "Packet Agent stopwatch stopped; separate from Apple Clock." });
     }
     if (["github_list_repositories", "github_list_issues", "github_create_issue"].includes(name)) {
       const token = providerKeysRef.current.github?.[0];
@@ -1109,7 +1112,7 @@ function App() {
       case "explain_clock_limit": {
         const feature = String(args.feature || "alarm");
         const featureLabel = ({ alarm: "alarms", stopwatch: "the stopwatch", bedtime: "Bedtime", apple_clock_timer: "timers" })[feature] || "this feature";
-        return `No Apple Clock action was performed. iOS 12 does not expose a public API for this app to manage Apple Clock ${featureLabel}. Package Agent can start and cancel its own notification timers, but they are separate from Apple Clock.`;
+        return `No Apple Clock action was performed. iOS 12 does not expose a public API for this app to manage Apple Clock ${featureLabel}. Packet Agent can start and cancel its own notification timers, but they are separate from Apple Clock.`;
       }
       case "open_attachment_picker": {
         const picked = await Native.pickAttachments();
@@ -2384,7 +2387,7 @@ function App() {
           placeholder={
             page === "Images"
               ? "Describe or ask about an image…"
-              : "Message Package Agent…"
+              : "Message Packet Agent…"
           }
           placeholderTextColor={theme.subtle}
           style={styles.input}
@@ -2534,14 +2537,14 @@ function App() {
   const renderSettings = () => {
     const folderInfo = {
       appearance: "Choose the black or white theme and set up quick access to voice mode.",
-      startup: "Choose what Package Agent opens when it starts. Live Speech needs microphone permission and a working Google AI Studio key.",
+      startup: "Choose what Packet Agent opens when it starts. Live Speech needs microphone permission and a working Google AI Studio key.",
       models: "Choose defaults for chat, image generation, Live Speech, and decisions. Provider keys are saved in iOS Keychain.",
       limits: "Set how many days a rate-limited key is paused for each feature. Other available keys can be tried during that request.",
       assistant: "Manage saved app-wide key/value memory and the profile instructions sent with new requests.",
       backup: "Export or restore chats and preferences using a location you choose. Provider keys stay in iOS Keychain.",
     };
     const pageInfo = {
-      appearance: "Theme changes apply across Package Agent. The voice widget can open Live Speech from the iOS Today View; iOS does not allow a floating button over other apps.",
+      appearance: "Theme changes apply across Packet Agent. The voice widget can open Live Speech from the iOS Today View; iOS does not allow a floating button over other apps.",
       startup: "Chat opens a normal new chat. Image Studio opens a new image conversation. Live Speech starts a Gemini Live session after the app loads.",
       models: "Model choices are separated by task. API keys are stored securely in iOS Keychain and are not included in backups.",
       limits: "A cooldown is applied only after a provider reports a rate or quota limit. Cooldowns are separate for chat, decisions, image generation, and Live Speech.",
@@ -2679,7 +2682,7 @@ function App() {
           <View style={[styles.toggleKnob, light && styles.toggleKnobOn]} />
         </View>
       </TouchableOpacity>
-      <View style={styles.inlineInfoTitle}><Text style={styles.sectionTitle}>Voice access</Text>{infoButton("Voice access", "The in-app button opens Live Speech. To launch it from outside Package Agent, add the Package Agent Voice widget from the iOS Today View. iOS does not allow an app to float over other apps.")}</View>
+      <View style={styles.inlineInfoTitle}><Text style={styles.sectionTitle}>Voice access</Text>{infoButton("Voice access", "The in-app button opens Live Speech. To launch it from outside Packet Agent, add the Packet Agent Voice widget from the iOS Today View. iOS does not allow an app to float over other apps.")}</View>
       <TouchableOpacity
         style={styles.settingRow}
         onPress={() =>
@@ -2915,7 +2918,7 @@ function App() {
                     source={require("../web/icon.png")}
                     style={styles.drawerLogo}
                   />
-                  <Text style={styles.drawerBrand}>Package Agent</Text>
+                  <Text style={styles.drawerBrand}>Packet Agent</Text>
                 </View>
               )}
               <TouchableOpacity
@@ -3282,12 +3285,15 @@ function App() {
             <View style={styles.settingRow}>
               <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={styles.settingLabel}>{item.title}</Text>
-                <Text style={styles.connectorToolsText}>
-                  {`${toolNames(item).length} ${toolNames(item).length === 1 ? "tool" : "tools"}${toolNames(item).length ? ` · ${toolNames(item).join(" · ")}` : ""}`}
+                <Text style={[styles.connectorToolsText, item.state === "unavailable" && { opacity: 0.65 }]}>
+                  {item.state === "unavailable"
+                    ? "Unavailable on iOS 12"
+                    : `${toolNames(item).length} ${toolNames(item).length === 1 ? "tool" : "tools"}${toolNames(item).length ? ` · ${toolNames(item).join(" · ")}` : ""}`}
                 </Text>
               </View>
               <Switch
                 value={!!settings.connectors?.[item.id]}
+                disabled={item.state === "unavailable"}
                 onValueChange={(value) => {
                   if (item.id === "github" && value && !keys.github?.length) {
                     setGithubTokenDraft("");
@@ -3645,7 +3651,7 @@ function App() {
           <View style={styles.githubModalCard}>
             <Text style={styles.githubModalTitle}>Connect GitHub</Text>
             <Text style={styles.hint}>
-              Paste a personal access token. Package Agent checks it with GitHub and stores it in iOS Keychain. For a fine-grained token, grant repository Metadata read and Issues read; add Issues write only if you want issue creation.
+              Paste a personal access token. Packet Agent checks it with GitHub and stores it in iOS Keychain. For a fine-grained token, grant repository Metadata read and Issues read; add Issues write only if you want issue creation.
             </Text>
             <TextInput
               value={githubTokenDraft}

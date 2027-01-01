@@ -14,7 +14,7 @@
 
   UILabel *title = [[UILabel alloc] initWithFrame:CGRectZero];
   title.translatesAutoresizingMaskIntoConstraints = NO;
-  title.text = @"Package Agent";
+  title.text = @"Packet Agent";
   title.textColor = UIColor.whiteColor;
   title.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
 
@@ -44,7 +44,7 @@
 {
   NSURL *url = [NSURL URLWithString:@"pocketchat://voice-typing"];
   [self.extensionContext openURL:url completionHandler:^(BOOL success) {
-    if (!success) NSLog(@"Package Agent voice widget could not open its containing app.");
+    if (!success) NSLog(@"Packet Agent voice widget could not open its containing app.");
   }];
 }
 

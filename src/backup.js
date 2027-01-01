@@ -50,7 +50,7 @@ export function parseBackup(json) {
     value.schemaVersion !== BACKUP_VERSION ||
     !Array.isArray(value.chats)
   ) {
-    throw new Error("This is not a supported Package Agent backup.");
+    throw new Error("This is not a supported Packet Agent backup.");
   }
   const assets =
     value.assets &&

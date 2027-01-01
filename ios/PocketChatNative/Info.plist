@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Package Agent</string>
+	<string>Packet Agent</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -13,7 +13,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Package Agent</string>
+	<string>Packet Agent</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -36,30 +36,30 @@
 		</dict>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Package Agent can use your location only when you ask a location connector to do so.</string>
+	<string>Packet Agent can use your location only when you ask a location connector to do so.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Package Agent uses Contacts only when you ask it to search, create, update, or delete a contact.</string>
+	<string>Packet Agent uses Contacts only when you ask it to search, create, update, or delete a contact.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Package Agent uses Calendar only when you ask it to find or manage events.</string>
+	<string>Packet Agent uses Calendar only when you ask it to find or manage events.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>Package Agent uses Reminders only when you ask it to find or manage reminders.</string>
+	<string>Packet Agent uses Reminders only when you ask it to find or manage reminders.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Package Agent reads step counts only when you ask the motion connector for them.</string>
+	<string>Packet Agent reads step counts only when you ask the motion connector for them.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Package Agent uses the microphone for voice typing, Gemini Live, and video capture when you request it.</string>
+	<string>Packet Agent uses the microphone for voice typing, Gemini Live, and video capture when you request it.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Package Agent uses speech recognition to turn your spoken words into editable message text.</string>
+	<string>Packet Agent uses speech recognition to turn your spoken words into editable message text.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Package Agent uses the photo library only when you choose an image to attach to a chat.</string>
+	<string>Packet Agent uses the photo library only when you choose an image to attach to a chat.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Package Agent saves photos or videos to your library only when you explicitly ask it to save a capture.</string>
+	<string>Packet Agent saves photos or videos to your library only when you explicitly ask it to save a capture.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Package Agent uses the camera when you ask it to capture a photo or record a video.</string>
+	<string>Packet Agent uses the camera when you ask it to capture a photo or record a video.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>Package Agent voice typing</string>
+			<string>Packet Agent voice typing</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>pocketchat</string>

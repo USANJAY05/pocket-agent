@@ -422,12 +422,12 @@ RCT_REMAP_METHOD(startAppScreenRecording,
 {
   RPScreenRecorder *recorder = [RPScreenRecorder sharedRecorder];
   if (!recorder.isAvailable) { reject(@"screen_recording_unavailable", @"ReplayKit screen recording is not available right now.", nil); return; }
-  if (recorder.isRecording) { resolve(@{ @"recording": @YES, @"scope": @"Package Agent app only" }); return; }
+  if (recorder.isRecording) { resolve(@{ @"recording": @YES, @"scope": @"Packet Agent app only" }); return; }
   [recorder startRecordingWithMicrophoneEnabled:NO handler:^(NSError *error) {
     dispatch_async(dispatch_get_main_queue(), ^{
       if (error) reject(@"screen_recording_start", error.localizedDescription ?: @"Could not start in-app screen recording.", error);
       else if (!recorder.isRecording) reject(@"screen_recording_not_active", @"ReplayKit completed the request but reports that recording is not active. No recording was started.", nil);
-      else resolve(@{ @"recording": @YES, @"scope": @"Package Agent app only" });
+      else resolve(@{ @"recording": @YES, @"scope": @"Packet Agent app only" });
     });
   }];
 }
@@ -440,7 +440,7 @@ RCT_REMAP_METHOD(captureAppScreenshot,
     UIWindow *window = UIApplication.sharedApplication.keyWindow;
     UIView *view = window.rootViewController.view;
     if (!window || !view || view.bounds.size.width <= 0 || view.bounds.size.height <= 0) {
-      reject(@"screenshot_unavailable", @"Package Agent does not have a visible screen to capture.", nil);
+      reject(@"screenshot_unavailable", @"Packet Agent does not have a visible screen to capture.", nil);
       return;
     }
     UIGraphicsBeginImageContextWithOptions(view.bounds.size, NO, UIScreen.mainScreen.scale);
@@ -448,7 +448,7 @@ RCT_REMAP_METHOD(captureAppScreenshot,
     UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
     if (!rendered || !image) {
-      reject(@"screenshot_capture", @"iOS could not capture Package Agent's current screen.", nil);
+      reject(@"screenshot_capture", @"iOS could not capture Packet Agent's current screen.", nil);
       return;
     }
     UIViewController *presenter = RCTPresentedViewController();
@@ -458,7 +458,7 @@ RCT_REMAP_METHOD(captureAppScreenshot,
     }
     UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[image] applicationActivities:nil];
     [presenter presentViewController:sheet animated:YES completion:^{
-      resolve(@{ @"captured": @YES, @"shareSheetPresented": @YES, @"scope": @"Package Agent app only" });
+      resolve(@{ @"captured": @YES, @"shareSheetPresented": @YES, @"scope": @"Packet Agent app only" });
     }];
   });
 }
@@ -468,7 +468,7 @@ RCT_REMAP_METHOD(stopAppScreenRecording,
                  rejecter:(RCTPromiseRejectBlock)reject)
 {
   RPScreenRecorder *recorder = [RPScreenRecorder sharedRecorder];
-  if (!recorder.isRecording) { reject(@"screen_recording_inactive", @"Package Agent is not currently recording its screen.", nil); return; }
+  if (!recorder.isRecording) { reject(@"screen_recording_inactive", @"Packet Agent is not currently recording its screen.", nil); return; }
   [recorder stopRecordingWithHandler:^(RPPreviewViewController *preview, NSError *error) {
     dispatch_async(dispatch_get_main_queue(), ^{
       if (error) { reject(@"screen_recording_stop", error.localizedDescription ?: @"Could not stop the screen recording.", error); return; }
@@ -478,7 +478,7 @@ RCT_REMAP_METHOD(stopAppScreenRecording,
       preview.previewControllerDelegate = self;
       self.screenRecordingPreview = preview;
       [presenter presentViewController:preview animated:YES completion:^{
-        resolve(@{ @"recording": @NO, @"preview": @YES, @"scope": @"Package Agent app only" });
+        resolve(@{ @"recording": @NO, @"preview": @YES, @"scope": @"Packet Agent app only" });
       }];
     });
   }];
@@ -626,7 +626,7 @@ RCT_REMAP_METHOD(captureCamera,
   };
   AVAuthorizationStatus cameraStatus = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
   if (cameraStatus == AVAuthorizationStatusDenied || cameraStatus == AVAuthorizationStatusRestricted) {
-    reject(@"camera_permission", @"Camera access is disabled for Package Agent. Allow camera access in iPhone Settings and try again.", nil);
+    reject(@"camera_permission", @"Camera access is disabled for Packet Agent. Allow camera access in iPhone Settings and try again.", nil);
   } else if (cameraStatus == AVAuthorizationStatusNotDetermined) {
     [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL granted) {
       dispatch_async(dispatch_get_main_queue(), ^{
@@ -1119,7 +1119,7 @@ RCT_REMAP_METHOD(scheduleLocalNotification,
   [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge) completionHandler:^(BOOL granted, NSError *error) {
     if (!granted) { reject(@"notification_denied", error.localizedDescription ?: @"Notification permission was not granted.", error); return; }
     UNMutableNotificationContent *content = [UNMutableNotificationContent new];
-    content.title = [fields[@"title"] isKindOfClass:[NSString class]] ? fields[@"title"] : @"Package Agent";
+    content.title = [fields[@"title"] isKindOfClass:[NSString class]] ? fields[@"title"] : @"Packet Agent";
     content.body = [fields[@"body"] isKindOfClass:[NSString class]] ? fields[@"body"] : @"You have a reminder.";
     NSMutableDictionary *userInfo = [NSMutableDictionary dictionary];
     NSString *kind = [fields[@"category"] isKindOfClass:[NSString class]] ? fields[@"category"] : @"";
@@ -1364,7 +1364,7 @@ RCT_REMAP_METHOD(saveMediaToPhotos,
   };
   if (status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited) { save(); return; }
   if (status == PHAuthorizationStatusDenied || status == PHAuthorizationStatusRestricted) {
-    reject(@"photos_permission", @"Photo Library access is disabled. Allow Package Agent to add items in iPhone Settings.", nil); return;
+    reject(@"photos_permission", @"Photo Library access is disabled. Allow Packet Agent to add items in iPhone Settings.", nil); return;
   }
   void (^authorizationResult)(PHAuthorizationStatus) = ^(PHAuthorizationStatus newStatus) {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1448,7 +1448,7 @@ RCT_REMAP_METHOD(startAudioRecording,
   };
   AVAudioSession *session = [AVAudioSession sharedInstance];
   if ([session recordPermission] == AVAudioSessionRecordPermissionGranted) start();
-  else if ([session recordPermission] == AVAudioSessionRecordPermissionDenied) reject(@"microphone_permission", @"Microphone access is disabled for Package Agent in iPhone Settings.", nil);
+  else if ([session recordPermission] == AVAudioSessionRecordPermissionDenied) reject(@"microphone_permission", @"Microphone access is disabled for Packet Agent in iPhone Settings.", nil);
   else [session requestRecordPermission:^(BOOL granted) {
     dispatch_async(dispatch_get_main_queue(), ^{ if (granted) start(); else reject(@"microphone_permission", @"Microphone permission was not granted.", nil); });
   }];
@@ -1552,7 +1552,7 @@ RCT_REMAP_METHOD(exportBackup,
                  rejecter:(RCTPromiseRejectBlock)reject)
 {
   if (![json isKindOfClass:[NSString class]] || json.length > 24 * 1024 * 1024) { reject(@"backup_size", @"Backup is invalid or too large.", nil); return; }
-  NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"Package Agent-Backup-%@.json", [[NSUUID UUID] UUIDString]]]];
+  NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"Packet Agent-Backup-%@.json", [[NSUUID UUID] UUIDString]]]];
   NSError *error = nil;
   if (![json writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:&error]) { reject(@"backup_write", error.localizedDescription ?: @"Could not prepare the backup.", error); return; }
   UIViewController *presenter = RCTPresentedViewController();
@@ -1788,14 +1788,14 @@ RCT_REMAP_METHOD(start,
   if (self.capturing) { resolve(@YES); return; }
   AVAudioSession *session = [AVAudioSession sharedInstance];
   if (session.recordPermission == AVAudioSessionRecordPermissionDenied) {
-    reject(@"audio_permission", @"Package Agent does not have microphone access. Enable Microphone for Package Agent in iPhone Settings, then try Live again.", nil);
+    reject(@"audio_permission", @"Packet Agent does not have microphone access. Enable Microphone for Packet Agent in iPhone Settings, then try Live again.", nil);
     return;
   }
   if (session.recordPermission == AVAudioSessionRecordPermissionUndetermined) {
     [session requestRecordPermission:^(BOOL granted) {
       dispatch_async(dispatch_get_main_queue(), ^{
         if (!granted) {
-          reject(@"audio_permission", @"Allow microphone access for Package Agent to use Live voice.", nil);
+          reject(@"audio_permission", @"Allow microphone access for Packet Agent to use Live voice.", nil);
           return;
         }
         [self startWithResolver:resolve rejecter:reject];

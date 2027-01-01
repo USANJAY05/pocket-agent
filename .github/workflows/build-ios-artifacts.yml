@@ -52,12 +52,12 @@ jobs:
         run: |
           scripts/package-unsigned-ipa.sh \
             "$RUNNER_TEMP/PackageAgent-iOS12/Build/Products/Release-iphoneos/PocketChatNative.app" \
-            "$RUNNER_TEMP/Package-Agent-iOS12-unsigned.ipa"
+            "$RUNNER_TEMP/Packet-Agent-iOS12-unsigned.ipa"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Package-Agent-iOS12-unsigned
-          path: ${{ runner.temp }}/Package-Agent-iOS12-unsigned.ipa
+          name: Packet-Agent-iOS12-unsigned
+          path: ${{ runner.temp }}/Packet-Agent-iOS12-unsigned.ipa
           if-no-files-found: error
 
   ios-27:
@@ -89,12 +89,12 @@ jobs:
         run: |
           scripts/package-unsigned-ipa.sh \
             "$RUNNER_TEMP/PackageAgent-iOS27/Build/Products/Release-iphoneos/PocketChatNative.app" \
-            "$RUNNER_TEMP/Package-Agent-iOS27-unsigned.ipa"
+            "$RUNNER_TEMP/Packet-Agent-iOS27-unsigned.ipa"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Package-Agent-iOS27-unsigned
-          path: ${{ runner.temp }}/Package-Agent-iOS27-unsigned.ipa
+          name: Packet-Agent-iOS27-unsigned
+          path: ${{ runner.temp }}/Packet-Agent-iOS27-unsigned.ipa
           if-no-files-found: error
 
 # Android is intentionally not a job yet: this source tree has no android/

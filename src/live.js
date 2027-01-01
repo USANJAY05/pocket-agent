@@ -65,7 +65,7 @@ function liveSetup(model, systemPrompt, tools = []) {
     inputAudioTranscription: {},
     outputAudioTranscription: {},
     ...(functionDeclarations.length ? {tools: [{functionDeclarations}]} : {}),
-    systemInstruction: {parts: [{text: systemPrompt || 'You are Package Agent, a helpful voice assistant. Reply naturally and concisely.'}]},
+    systemInstruction: {parts: [{text: systemPrompt || 'You are Packet Agent, a helpful voice assistant. Reply naturally and concisely.'}]},
   };
 }
 

@@ -451,7 +451,7 @@ export async function generateImageReply({ model, keys, messages, signal, keyCoo
             Authorization: `Bearer ${key}`,
             "Content-Type": "application/json",
             "HTTP-Referer": "https://pocketchat.local",
-            "X-Title": "Package Agent",
+            "X-Title": "Packet Agent",
           },
           body: JSON.stringify({
             model: selectedModel.id,
@@ -687,7 +687,7 @@ export async function requestConnectorCalls({ provider, model, keys, messages, c
             Authorization: `Bearer ${key}`,
             "Content-Type": "application/json",
             "HTTP-Referer": "https://pocketchat.local",
-            "X-Title": "Package Agent",
+            "X-Title": "Packet Agent",
           },
           body: JSON.stringify({
             model,
@@ -872,7 +872,7 @@ export async function streamReply({
         headers = {
           Authorization: `Bearer ${key}`,
           "HTTP-Referer": "https://pocketchat.local",
-          "X-Title": "Package Agent",
+          "X-Title": "Packet Agent",
         };
         body = {
           model,

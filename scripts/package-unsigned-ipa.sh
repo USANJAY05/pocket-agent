@@ -4,7 +4,7 @@ set -euo pipefail
 APP_PATH="${1:?Usage: package-unsigned-ipa.sh /path/to/App.app /path/to/output.ipa}"
 OUTPUT_PATH="${2:?Usage: package-unsigned-ipa.sh /path/to/App.app /path/to/output.ipa}"
 APP_NAME="$(basename "$APP_PATH")"
-STAGE="$(mktemp -d "${TMPDIR:-/tmp}/package-agent-ipa.XXXXXX")"
+STAGE="$(mktemp -d "${TMPDIR:-/tmp}/packet-agent-ipa.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
 if [[ ! -d "$APP_PATH" || ! -f "$APP_PATH/Info.plist" ]]; then
