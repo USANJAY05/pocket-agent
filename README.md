@@ -24,6 +24,18 @@ and `ios/Podfile.lock`. They do not use API keys or signing credentials.
 
 A compact React Native chat starter designed around the iPhone 5s 4-inch screen. It uses a dark palette, small prompt cards, a lightweight conversation view, a history drawer, Images and More tabs, and provider/model settings.
 
+## Feature overview
+
+The following generated illustration highlights the app's compact iPhone 5s layout and its main areas. It is a concept showcase, not a screenshot of a running build.
+
+![Illustrative Package Agent overview on five iPhone 5s devices, showing chat, live voice, decisions, image studio, and connectors](docs/images/package-agent-iphone5s-feature-overview.png)
+
+- **Chat:** compact conversation view and fixed message composer.
+- **Live voice:** speech interface with voice activity display and call controls.
+- **Decisions:** structured yes/no and option-based decision flow.
+- **Image Studio:** prompt and generated image preview interface.
+- **Connectors:** app and iOS feature tools with per-connector toggles.
+
 ## Compatibility choice
 
 This starter pins React Native 0.72.17, whose iOS deployment floor is 12.4. React Native 0.73 raised that floor to 13.4, which excludes the iPhone 5s on iOS 12.5.8. The 0.72 line is old and should be treated as a compatibility pin; upgrading requires checking the iOS floor again. `react-native-keychain` stores provider credentials in the iOS Keychain.
