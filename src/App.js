@@ -70,6 +70,19 @@ const DEFAULT_CONNECTORS = CONNECTOR_ITEMS.reduce((result, item) => {
   result[item.id] = !["github", "calculator"].includes(item.id);
   return result;
 }, {});
+const CONNECTOR_DISPLAY_ORDER = [
+  "flashlight", "calendar", "reminders", "notes", "websearch", "camera", "calculator",
+  "contacts", "messages", "media", "location", "steps", "health", "speech", "audio", "phone", "notifications",
+  "clock", "device", "touchid", "github", "bluetooth", "wifi", "airplane", "dnd", "weather",
+  "focustube", "openapps", "screenrecord",
+];
+const CONNECTOR_GLYPHS = {
+  flashlight: "✦", calendar: "▦", reminders: "☷", notes: "▤", websearch: "⌕", camera: "◉",
+  calculator: "▦", contacts: "◉", messages: "▱", media: "▤", location: "⌖", steps: "⌁",
+  health: "♡", speech: "◖", notifications: "♧", clock: "◷", device: "◉", touchid: "◉",
+  github: "⌘", bluetooth: "ᛒ", wifi: "⌁", airplane: "✈", dnd: "◉", weather: "☼",
+  focustube: "▷", openapps: "↗", screenrecord: "▣",
+};
 const defaults = {
   provider: "gemini",
   model: "gemini-3.8-flash",
@@ -218,6 +231,7 @@ function App() {
   const [githubCredentialBusy, setGithubCredentialBusy] = useState(false);
   const [voice, setVoice] = useState(false);
   const [voiceSpeaker, setVoiceSpeaker] = useState(true);
+  const [voiceDebugExpanded, setVoiceDebugExpanded] = useState(false);
   const [muted, setMuted] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState("Connecting to Gemini Live…");
   const [audioLevel, setAudioLevel] = useState(0);
@@ -1590,6 +1604,7 @@ function App() {
     voiceStartup.current = startup;
     setVoice(true);
     setVoiceStatus("Connecting to Gemini Live…");
+    setVoiceDebugExpanded(false);
     setAudioLevel(0);
     setVoiceDiagnostics({ sentAudioFrames: 0, receivedServerMessages: 0, responseLatencyMs: null, native: null });
     voiceTranscriptRef.current = [];
@@ -2517,7 +2532,7 @@ function App() {
       >
         <Text style={styles.modelGem}>✦</Text>
         <Text style={styles.modelLabel} numberOfLines={1}>
-          {currentModel.label}
+          {page === "Images" ? "Nano Banana" : currentModel.label}
         </Text>
         <Text style={styles.modelCaret}>⌄</Text>
       </TouchableOpacity>
@@ -2571,18 +2586,18 @@ function App() {
       {!settingsSection ? (
         <View style={styles.settingsFolders}>
           {[
-            ["Appearance & voice", "Theme, voice access", "appearance"],
-            ["Startup behavior", "Choose what opens on launch", "startup"],
-            ["Models & providers", "Defaults, models and API keys", "models"],
-            ["Rate limits", "Pause limited API keys by feature", "limits"],
-            ["Assistant", "Memory and profile", "assistant"],
-            ["Backup & restore", "Chats and preferences", "backup"],
-          ].map(([title, summary, id]) => (
+            ["Appearance & voice", "Theme, voice access", "appearance", "◐"],
+            ["Startup behavior", "Choose what opens on launch", "startup", "◉"],
+            ["Models & providers", "Defaults, models and API keys", "models", "▱"],
+            ["Rate limits", "Pause limited API keys by feature", "limits", "◴"],
+            ["Assistant", "Memory and profile", "assistant", "◯"],
+            ["Backup & restore", "Chats and preferences", "backup", "⟳"],
+          ].map(([title, summary, id, glyph]) => (
             <View
               key={id}
               style={styles.settingsFolder}
             >
-              <View style={styles.settingsFolderGlyph}><Text style={styles.settingsFolderGlyphText}>›</Text></View>
+              <View style={styles.settingsFolderGlyph}><Text style={styles.settingsFolderGlyphText}>{glyph}</Text></View>
               <TouchableOpacity
                 style={styles.settingsFolderCopy}
                 onPress={() => setSettingsSection(id)}
@@ -3278,22 +3293,44 @@ function App() {
     const toolNames = (item) => [...CONNECTOR_TOOLS, ...APP_AGENT_TOOLS]
       .filter((tool) => tool.connector === item.id)
       .map((tool) => tool.name.replace(/_/g, " "));
+    const summary = (item) => {
+      if (item.state === "unavailable") return "Unavailable on iOS 12";
+      if (item.id === "notes") return "Share sheet";
+      if (item.id === "websearch") return "Firecrawl + DuckDuckGo";
+      if (item.id === "camera") return "Photo and video";
+      const count = toolNames(item).length;
+      return `${count} ${count === 1 ? "tool" : "tools"}`;
+    };
+    const orderedItems = [...CONNECTOR_ITEMS].sort((a, b) =>
+      CONNECTOR_DISPLAY_ORDER.indexOf(a.id) - CONNECTOR_DISPLAY_ORDER.indexOf(b.id));
+    const connectorIcon = (id) => {
+      if (id === "flashlight") return <View style={styles.torchIcon}><View style={styles.torchHead} /><View style={styles.torchBody} /></View>;
+      if (id === "calendar") return <View style={styles.calendarIcon}><View style={styles.calendarPinLeft} /><View style={styles.calendarPinRight} /><View style={styles.calendarDivider} /><View style={styles.calendarDots}><View style={styles.calendarDot} /><View style={styles.calendarDot} /><View style={styles.calendarDot} /></View></View>;
+      if (id === "reminders") return <View style={styles.listIcon}>{[0, 1, 2].map((key) => <View key={key} style={styles.listIconRow}><View style={styles.listIconDot} /><View style={styles.listIconLine} /></View>)}</View>;
+      if (id === "notes") return <View style={styles.noteIcon}>{[0, 1, 2].map((key) => <View key={key} style={styles.noteIconLine} />)}</View>;
+      if (id === "websearch") return <View style={styles.searchIconShape}><View style={styles.searchIconLens} /><View style={styles.searchIconHandle} /></View>;
+      if (id === "camera") return <View style={styles.cameraIconShape}><View style={styles.cameraTop} /><View style={styles.cameraLens} /></View>;
+      if (id === "calculator") return <View style={styles.calculatorIconShape}>{[0, 1, 2, 3, 4, 5].map((key) => <View key={key} style={styles.calculatorDot} />)}</View>;
+      return <Text style={styles.connectorIconText}>{CONNECTOR_GLYPHS[id] || "◦"}</Text>;
+    };
     return (
       <ScrollView style={styles.pageScroll} contentContainerStyle={styles.settingsContent} showsVerticalScrollIndicator={false}>
-        {CONNECTOR_ITEMS.map((item) => (
+        {orderedItems.map((item) => (
           <View key={item.id} style={styles.connectorCard}>
-            <View style={styles.settingRow}>
-              <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={styles.settingLabel}>{item.title}</Text>
-                <Text style={[styles.connectorToolsText, item.state === "unavailable" && { opacity: 0.65 }]}>
-                  {item.state === "unavailable"
-                    ? "Unavailable on iOS 12"
-                    : `${toolNames(item).length} ${toolNames(item).length === 1 ? "tool" : "tools"}${toolNames(item).length ? ` · ${toolNames(item).join(" · ")}` : ""}`}
-                </Text>
+            <View style={styles.connectorMainRow}>
+              <View style={styles.connectorIcon}>
+                {connectorIcon(item.id)}
+              </View>
+              <View style={styles.connectorCopy}>
+                <Text style={[styles.settingLabel, item.state === "unavailable" && styles.connectorUnavailable]}>{item.title}</Text>
+                <Text style={[styles.connectorToolsText, item.state === "unavailable" && styles.connectorUnavailable]} numberOfLines={1}>{summary(item)}</Text>
               </View>
               <Switch
                 value={!!settings.connectors?.[item.id]}
                 disabled={item.state === "unavailable"}
+                trackColor={{ false: theme.border, true: theme.subtle }}
+                thumbColor={settings.connectors?.[item.id] ? theme.text : theme.background}
+                ios_backgroundColor={theme.border}
                 onValueChange={(value) => {
                   if (item.id === "github" && value && !keys.github?.length) {
                     setGithubTokenDraft("");
@@ -3431,13 +3468,11 @@ function App() {
         </View>
       ) : (
         <View style={styles.welcome}>
-          <Text style={styles.welcomeHint}>What can I help with?</Text>
+          <Text style={styles.welcomeTitle}>What can I help with?</Text>
           <View style={styles.suggestions}>
             {[
               "Plan my week",
               "Explain a topic",
-              "Write a note",
-              "Brainstorm ideas",
             ].map((label, index) => (
               <TouchableOpacity
                 key={label}
@@ -3490,6 +3525,7 @@ function App() {
   );
 
   const voiceOrbScale = 1 + Math.min(0.25, audioLevel * 0.4);
+  const voiceIsListening = /^\s*listening\b/i.test(voiceStatus);
   return (
     <SafeAreaView
       style={styles.safe}
@@ -3505,17 +3541,33 @@ function App() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={openDrawer} style={styles.menuButton}>
-            <Text style={styles.menuGlyph}>☰</Text>
-          </TouchableOpacity>
+          {page === "Connectors" ? (
+            <TouchableOpacity
+              onPress={() => navigate("More")}
+              style={styles.connectorBackButton}
+              accessibilityRole="button"
+              accessibilityLabel="Back to More"
+            >
+              <Text style={styles.connectorBackArrow}>‹</Text>
+              <Text style={styles.connectorBackLabel}>Packet Agent</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity onPress={openDrawer} style={styles.menuButton} accessibilityLabel="Open sidebar">
+              <Text style={styles.menuGlyph}>☰</Text>
+            </TouchableOpacity>
+          )}
           {page === "More" ? (
             <Text style={styles.headerCenteredTitle}>More</Text>
-          ) : page === "Settings" || page === "Custom bots" || page === "Connectors" ? (
+          ) : page === "Settings" ? (
+            <Text style={styles.headerCenteredTitle}>{page}</Text>
+          ) : page === "Connectors" ? (
+            <Text style={styles.headerConnectorTitle}>{page}</Text>
+          ) : page === "Custom bots" ? (
             <Text style={styles.headerTitle}>{page}</Text>
           ) : (
             modelPicker
           )}
-          <TouchableOpacity
+          {page === "Connectors" ? <View style={styles.headerAction} /> : <TouchableOpacity
             style={[styles.headerAction, incognito && styles.headerActionActive]}
             onPress={() => {
               if (["Settings", "Custom bots", "Connectors", "More", "Recent", "Decision"].includes(page)) navigate("Home");
@@ -3559,7 +3611,7 @@ function App() {
                 </View>
               </View>
             )}
-          </TouchableOpacity>
+          </TouchableOpacity>}
         </View>
         {page === "Settings" ? (
           renderSettings()
@@ -3699,46 +3751,61 @@ function App() {
       >
         <View style={styles.voiceScreen}>
           <View style={styles.voiceTopBar}>
-            <TouchableOpacity
-              style={styles.voiceRouteButton}
-              onPress={toggleVoiceSpeaker}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: voiceSpeaker }}
-              accessibilityLabel={voiceSpeaker ? "Audio output: speaker. Switch to earpiece" : "Audio output: earpiece. Switch to speaker"}
-            >
-              <Text style={styles.voiceRouteIcon}>{voiceSpeaker ? "◖" : "▰"}</Text>
-              <Text style={styles.voiceRouteText}>{voiceSpeaker ? "Speaker" : "Earpiece"}</Text>
-            </TouchableOpacity>
+            <View style={styles.voiceRouteSwitch}>
+              <TouchableOpacity
+                style={[styles.voiceRouteChoice, voiceSpeaker && styles.voiceRouteChoiceActive]}
+                onPress={() => { if (!voiceSpeaker) toggleVoiceSpeaker(); }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: voiceSpeaker }}
+                accessibilityLabel="Use speaker output"
+              >
+                <View style={styles.voiceSpeakerGlyph}>
+                  <View style={[styles.voiceSpeakerBox, voiceSpeaker && styles.voiceRouteShapeActive]} />
+                  <View style={[styles.voiceSpeakerCone, voiceSpeaker && styles.voiceRouteConeActive]} />
+                  <Text style={[styles.voiceSpeakerWaves, voiceSpeaker && styles.voiceRouteIconActive]}>)</Text>
+                </View>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.voiceRouteChoice, !voiceSpeaker && styles.voiceRouteChoiceActive]}
+                onPress={() => { if (voiceSpeaker) toggleVoiceSpeaker(); }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: !voiceSpeaker }}
+                accessibilityLabel="Use earpiece output"
+              >
+                <View style={styles.voiceEarpieceGlyph}>
+                  <View style={[styles.voiceEarArc, !voiceSpeaker && styles.voiceEarArcActive]} />
+                  <View style={[styles.voiceEarStem, !voiceSpeaker && styles.voiceRouteShapeActive]} />
+                </View>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.voiceBrand}>Packet Agent</Text>
             <TouchableOpacity style={styles.voiceClose} onPress={stopVoice} accessibilityLabel="Close live voice">
               <Text style={styles.voiceCloseText}>×</Text>
             </TouchableOpacity>
           </View>
           <View style={styles.voiceCenter}>
             <View style={styles.voiceVisual} accessibilityLabel={`Live audio activity ${Math.round(audioLevel * 100)} percent`}>
+              <View style={styles.voiceOuterRing} />
+              <View style={styles.voiceInnerRing} />
               <View style={styles.voiceArc}>
                 {Array.from({ length: 21 }, (_, i) => {
-                  const angle = -150 + (i * 300) / 20;
-                  const radians = (angle * Math.PI) / 180;
-                  const radius = 105;
-                  const center = 130;
-                  const barHeight = 7 + Math.min(25, audioLevel * 70 * (0.55 + ((i * 5) % 9) / 10));
+                  const centerBias = 1 - Math.abs(i - 10) / 10;
+                  const barHeight = 3 + centerBias * (7 + Math.min(30, audioLevel * 42)) * (0.58 + ((i * 5) % 9) / 18);
                   return (
                     <View
                       key={i}
                       style={[
                         styles.voiceArcBar,
                         {
-                          left: center + Math.sin(radians) * radius - 2,
-                          top: center - Math.cos(radians) * radius - barHeight / 2,
                           height: barHeight,
-                          opacity: 0.42 + Math.min(0.5, audioLevel * 1.7),
-                          transform: [{ rotate: `${angle}deg` }],
+                          opacity: 0.62 + Math.min(0.35, audioLevel),
                         },
                       ]}
                     />
                   );
                 })}
               </View>
+              <View style={styles.voiceOrbGlow} />
               <View
                 style={[
                   styles.voiceOrb,
@@ -3747,28 +3814,39 @@ function App() {
                     opacity: 0.74 + Math.min(0.26, audioLevel),
                   },
                 ]}
-              >
-                <Text style={styles.voiceStar}>✦</Text>
-              </View>
+              ><View style={styles.voiceOrbHighlight} /></View>
             </View>
             <Text
               style={styles.voiceStatus}
               selectable
               accessibilityLabel={`Voice connection status: ${voiceStatus}. Microphone ${Math.round(audioLevel * 100)} percent. Native tap buffers ${voiceDiagnostics.native?.tapBuffers ?? 0}; converted frames ${voiceDiagnostics.native?.convertedFrames ?? 0}; native events ${voiceDiagnostics.native?.emittedFrames ?? 0}; audio chunks sent ${voiceDiagnostics.sentAudioFrames}; server content messages received ${voiceDiagnostics.receivedServerMessages}.`}
             >
-              {voiceStatus}
+              {voiceIsListening ? "Listening" : voiceStatus}
             </Text>
-            <Text style={styles.voiceDiagnostics}>
-              Mic {Math.round((voiceDiagnostics.native?.inputLevel ?? audioLevel) * 100)}%{muted ? " · MUTED" : ""} · tap {voiceDiagnostics.native?.tapBuffers ?? 0} · PCM {voiceDiagnostics.native?.convertedFrames ?? 0} · events {voiceDiagnostics.native?.emittedFrames ?? 0} · sent {voiceDiagnostics.sentAudioFrames} · replies {voiceDiagnostics.receivedServerMessages}
+            <Text style={styles.voiceSubtitle}>
+              {voiceIsListening ? "Live · 16 kHz · low latency" : "Gemini Live · 16 kHz"}
             </Text>
-            {voiceDiagnostics.responseLatencyMs != null && (
+            <TouchableOpacity
+              style={styles.voiceDetailsToggle}
+              onPress={() => setVoiceDebugExpanded((previous) => !previous)}
+              accessibilityRole="button"
+              accessibilityLabel={voiceDebugExpanded ? "Hide live diagnostics" : "Show live diagnostics"}
+            >
+              <Text style={styles.voiceDetailsText}>{voiceDebugExpanded ? "Hide details  ⌃" : "Connection details  ⌄"}</Text>
+            </TouchableOpacity>
+            {voiceDebugExpanded && <View style={styles.voiceDebugPanel}>
+              <Text style={styles.voiceDiagnostics}>
+                Mic {Math.round((voiceDiagnostics.native?.inputLevel ?? audioLevel) * 100)}%{muted ? " · MUTED" : ""} · tap {voiceDiagnostics.native?.tapBuffers ?? 0} · PCM {voiceDiagnostics.native?.convertedFrames ?? 0} · events {voiceDiagnostics.native?.emittedFrames ?? 0} · sent {voiceDiagnostics.sentAudioFrames} · replies {voiceDiagnostics.receivedServerMessages}
+              </Text>
+              {voiceDiagnostics.responseLatencyMs != null && (
               <Text style={styles.voiceDiagnostics}>
                 First audio after speech: {voiceDiagnostics.responseLatencyMs} ms
               </Text>
-            )}
-            <Text style={styles.voiceDiagnostics}>
-              Mic access {voiceDiagnostics.native?.recordPermission || "checking"} · engine {voiceDiagnostics.native?.engineRunning ? "on" : "off"} · input {voiceDiagnostics.native?.inputSampleRate || 0} Hz {voiceDiagnostics.native?.inputFormat || "checking"} · echo-held {voiceDiagnostics.native?.echoSuppressedFrames ?? 0} · empty {voiceDiagnostics.native?.emptyConversions ?? 0} · errors {voiceDiagnostics.native?.conversionErrors ?? 0}
-            </Text>
+              )}
+              <Text style={styles.voiceDiagnostics}>
+                Mic {voiceDiagnostics.native?.recordPermission || "checking"} · engine {voiceDiagnostics.native?.engineRunning ? "on" : "off"} · input {voiceDiagnostics.native?.inputSampleRate || 0} Hz {voiceDiagnostics.native?.inputFormat || "checking"} · errors {voiceDiagnostics.native?.conversionErrors ?? 0}
+              </Text>
+            </View>}
           </View>
           <TouchableOpacity
             style={styles.muteControl}
@@ -3778,9 +3856,12 @@ function App() {
               voiceSession.current?.setMuted(next);
             }}
           >
-            <Text style={styles.muteControlText}>
-              {muted ? "◉  Unmute" : "◉  Mute"}
-            </Text>
+            <View style={styles.muteControlIcon}>
+              <View style={styles.micCapsule} />
+              <View style={styles.micBase} />
+              {muted && <View style={styles.micSlash} />}
+            </View>
+            <Text style={styles.muteControlText}>{muted ? "Unmute" : "Mute"}</Text>
           </TouchableOpacity>
         </View>
       </Modal>
@@ -3897,13 +3978,26 @@ const makeStyles = (t) =>
       fontSize: 16,
       fontWeight: "600",
       color: t.text,
+      zIndex: 0,
     },
+    headerConnectorTitle: {
+      position: "absolute",
+      left: 112,
+      right: 44,
+      textAlign: "center",
+      fontSize: 16,
+      fontWeight: "600",
+      color: t.text,
+    },
+    connectorBackButton: { width: 108, height: 40, flexDirection: "row", alignItems: "center" },
+    connectorBackArrow: { color: t.text, fontSize: 31, lineHeight: 34, marginRight: 3 },
+    connectorBackLabel: { color: t.text, fontSize: 13, flexShrink: 1 },
     settingsFolders: { paddingTop: 8 },
     settingsFolder: {
-      minHeight: 58,
+      minHeight: 62,
       marginBottom: 10,
-      paddingHorizontal: 13,
-      borderRadius: 15,
+      paddingHorizontal: 12,
+      borderRadius: 16,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: t.border,
       backgroundColor: t.panel,
@@ -3911,17 +4005,17 @@ const makeStyles = (t) =>
       alignItems: "center",
     },
     settingsFolderGlyph: {
-      width: 38,
-      height: 38,
-      borderRadius: 12,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
       backgroundColor: t.elevated,
       alignItems: "center",
       justifyContent: "center",
       marginRight: 12,
     },
-    settingsFolderGlyphText: { color: t.accent, fontSize: 23, fontWeight: "600", marginTop: -2 },
+    settingsFolderGlyphText: { color: t.accent, fontSize: 18, fontWeight: "600", includeFontPadding: false },
     settingsFolderCopy: { flex: 1 },
-    settingsFolderTitle: { color: t.text, fontSize: 15, fontWeight: "600" },
+    settingsFolderTitle: { color: t.text, fontSize: 14, fontWeight: "600" },
     settingsFolderChevron: { color: t.subtle, fontSize: 22, marginLeft: 8 },
     folderOpen: { paddingLeft: 8, paddingVertical: 8 },
     infoButton: {
@@ -3999,10 +4093,46 @@ const makeStyles = (t) =>
       textAlign: "right",
     },
     connectorCard: {
-      paddingVertical: 13,
+      paddingVertical: 6,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: t.border,
     },
+    connectorMainRow: { minHeight: 52, flexDirection: "row", alignItems: "center" },
+    connectorIcon: {
+      width: 37,
+      height: 37,
+      borderRadius: 11,
+      backgroundColor: t.elevated,
+      alignItems: "center",
+      justifyContent: "center",
+      marginRight: 12,
+    },
+    connectorIconText: { color: t.text, fontSize: 19, fontWeight: "500", includeFontPadding: false },
+    torchIcon: { width: 22, height: 27, alignItems: "center", justifyContent: "flex-start" },
+    torchHead: { width: 15, height: 7, borderWidth: 1.6, borderColor: t.text, borderRadius: 3, marginBottom: 2 },
+    torchBody: { width: 10, height: 16, borderWidth: 1.6, borderColor: t.text, borderBottomLeftRadius: 4, borderBottomRightRadius: 4 },
+    calendarIcon: { width: 23, height: 21, borderWidth: 1.6, borderColor: t.text, borderRadius: 4, marginTop: 3 },
+    calendarPinLeft: { position: "absolute", top: -4, left: 5, width: 2, height: 6, borderRadius: 1, backgroundColor: t.text },
+    calendarPinRight: { position: "absolute", top: -4, right: 5, width: 2, height: 6, borderRadius: 1, backgroundColor: t.text },
+    calendarDivider: { height: 1.3, marginTop: 5, backgroundColor: t.text },
+    calendarDots: { flexDirection: "row", justifyContent: "space-evenly", marginTop: 3 },
+    calendarDot: { width: 2.5, height: 2.5, borderRadius: 2, backgroundColor: t.text },
+    listIcon: { width: 23, height: 22, justifyContent: "space-around" },
+    listIconRow: { flexDirection: "row", alignItems: "center" },
+    listIconDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: t.text, marginRight: 4 },
+    listIconLine: { width: 15, height: 1.5, borderRadius: 1, backgroundColor: t.text },
+    noteIcon: { width: 18, height: 24, borderWidth: 1.6, borderColor: t.text, borderRadius: 2, justifyContent: "space-evenly", paddingHorizontal: 3 },
+    noteIconLine: { height: 1.3, borderRadius: 1, backgroundColor: t.text },
+    searchIconShape: { width: 24, height: 24, alignItems: "flex-start", justifyContent: "flex-start" },
+    searchIconLens: { width: 16, height: 16, borderWidth: 1.7, borderColor: t.text, borderRadius: 9 },
+    searchIconHandle: { position: "absolute", left: 14, top: 15, width: 9, height: 1.7, borderRadius: 1, backgroundColor: t.text, transform: [{ rotate: "48deg" }] },
+    cameraIconShape: { width: 24, height: 17, borderWidth: 1.6, borderColor: t.text, borderRadius: 4, alignItems: "center", justifyContent: "center", marginTop: 3 },
+    cameraTop: { position: "absolute", top: -4, left: 4, width: 8, height: 4, borderWidth: 1.4, borderColor: t.text, borderBottomWidth: 0, borderTopLeftRadius: 2, borderTopRightRadius: 2 },
+    cameraLens: { width: 8, height: 8, borderWidth: 1.5, borderColor: t.text, borderRadius: 5 },
+    calculatorIconShape: { width: 19, height: 24, borderWidth: 1.5, borderColor: t.text, borderRadius: 3, flexDirection: "row", flexWrap: "wrap", alignContent: "center", justifyContent: "center", padding: 3 },
+    calculatorDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: t.text, margin: 1.3 },
+    connectorCopy: { flex: 1, paddingRight: 8 },
+    connectorUnavailable: { opacity: 0.5 },
     connectorToolsText: {
       color: t.subtle,
       fontSize: 12,
@@ -4063,22 +4193,25 @@ const makeStyles = (t) =>
     },
     suggestions: {
       width: "100%",
-      flexDirection: "row",
-      flexWrap: "wrap",
+      flexDirection: "column",
       justifyContent: "center",
-      marginTop: 22,
+      marginTop: 18,
     },
     suggestion: {
-      width: "47%",
-      minHeight: 62,
-      margin: "1.5%",
-      paddingHorizontal: 10,
-      borderRadius: 16,
+      width: "100%",
+      minHeight: 58,
+      marginVertical: 5,
+      paddingHorizontal: 14,
+      flexDirection: "row",
+      alignItems: "center",
+      borderRadius: 17,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: t.border,
       backgroundColor: t.panel,
       justifyContent: "center",
     },
-    suggestionGlyph: { fontSize: 16, color: t.text },
-    suggestionText: { fontSize: 12, color: t.text, marginTop: 5 },
+    suggestionGlyph: { width: 28, fontSize: 17, color: t.text },
+    suggestionText: { fontSize: 13, color: t.text, marginLeft: 7 },
     incognitoIcon: { fontSize: 32, color: t.text },
     imageMark: { fontSize: 34, color: t.text },
     messageList: { paddingBottom: 12 },
@@ -4230,10 +4363,12 @@ const makeStyles = (t) =>
     toast_error: { backgroundColor: "#71383d" },
     toastText: { color: "#fff", fontSize: 13, textAlign: "center" },
     composer: {
-      minHeight: 48,
+      minHeight: 56,
       maxHeight: 116,
-      paddingHorizontal: 8,
-      paddingVertical: 5,
+      marginHorizontal: 8,
+      marginBottom: 8,
+      paddingHorizontal: 7,
+      paddingVertical: 6,
       borderWidth: 1,
       borderColor: t.border,
       borderRadius: 25,
@@ -4244,6 +4379,8 @@ const makeStyles = (t) =>
     plusButton: {
       width: 34,
       height: 34,
+      borderRadius: 17,
+      backgroundColor: t.elevated,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -4283,13 +4420,15 @@ const makeStyles = (t) =>
     stopIcon: { fontSize: 13, color: t.background },
     micActions: { flexDirection: "row", alignItems: "center", marginLeft: 2 },
     liveVoiceButton: {
-      width: 30,
-      height: 36,
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: t.elevated,
       alignItems: "center",
       justifyContent: "center",
-      marginLeft: 1,
+      marginLeft: 2,
     },
-    liveVoiceIcon: { fontSize: 18, color: t.subtle },
+    liveVoiceIcon: { fontSize: 18, color: t.text },
     floatingVoice: {
       position: "absolute",
       right: 14,
@@ -4706,27 +4845,48 @@ const makeStyles = (t) =>
       backgroundColor: "#08090b",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingVertical: 25,
+      paddingTop: 34,
+      paddingBottom: 26,
     },
     voiceTopBar: {
       width: "100%",
+      minHeight: 44,
       paddingHorizontal: 18,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
     },
-    voiceRouteButton: {
-      minWidth: 96,
-      height: 42,
-      borderRadius: 21,
-      paddingHorizontal: 13,
+    voiceRouteSwitch: {
+      width: 86,
+      height: 40,
+      borderRadius: 20,
       backgroundColor: "#1b1e23",
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
+      padding: 3,
     },
-    voiceRouteIcon: { color: "#fff", fontSize: 17, marginRight: 7 },
-    voiceRouteText: { color: "#fff", fontSize: 13, fontWeight: "600" },
+    voiceRouteChoice: { width: 39, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+    voiceRouteChoiceActive: { backgroundColor: "#e7e8eb" },
+    voiceRouteIconActive: { color: "#15171a" },
+    voiceSpeakerGlyph: { height: 22, flexDirection: "row", alignItems: "center" },
+    voiceSpeakerBox: { width: 4, height: 9, backgroundColor: "#9499a2", borderRadius: 1 },
+    voiceRouteShapeActive: { backgroundColor: "#15171a" },
+    voiceSpeakerCone: { width: 0, height: 0, borderTopWidth: 6, borderBottomWidth: 6, borderRightWidth: 7, borderTopColor: "transparent", borderBottomColor: "transparent", borderRightColor: "#9499a2" },
+    voiceRouteConeActive: { borderRightColor: "#15171a" },
+    voiceSpeakerWaves: { color: "#9499a2", fontSize: 17, lineHeight: 20, marginLeft: -2, fontWeight: "300" },
+    voiceEarpieceGlyph: { width: 23, height: 22, alignItems: "center", justifyContent: "center" },
+    voiceEarArc: { width: 18, height: 11, borderTopWidth: 1.8, borderLeftWidth: 1.2, borderRightWidth: 1.2, borderColor: "#9499a2", borderTopLeftRadius: 11, borderTopRightRadius: 11 },
+    voiceEarArcActive: { borderColor: "#15171a" },
+    voiceEarStem: { width: 4, height: 6, borderWidth: 1.3, borderTopWidth: 0, borderColor: "#9499a2", borderBottomLeftRadius: 3, borderBottomRightRadius: 3 },
+    voiceBrand: {
+      position: "absolute",
+      left: 96,
+      right: 62,
+      textAlign: "center",
+      color: "#f5f5f6",
+      fontSize: 18,
+      fontWeight: "600",
+    },
     voiceClose: {
       width: 42,
       height: 42,
@@ -4736,50 +4896,84 @@ const makeStyles = (t) =>
       justifyContent: "center",
     },
     voiceCloseText: { color: "#fff", fontSize: 29, lineHeight: 33 },
-    voiceCenter: { alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
-    voiceVisual: { width: 260, height: 260, alignItems: "center", justifyContent: "center" },
-    voiceArc: { position: "absolute", width: 260, height: 260 },
+    voiceCenter: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+    voiceVisual: { width: 280, height: 300, alignItems: "center", justifyContent: "center" },
+    voiceOuterRing: {
+      position: "absolute", top: 7, alignSelf: "center", width: 242, height: 242,
+      borderRadius: 121, borderWidth: 1.5, borderColor: "rgba(218,220,224,0.36)",
+    },
+    voiceInnerRing: {
+      position: "absolute", top: 24, alignSelf: "center", width: 208, height: 208,
+      borderRadius: 104, borderWidth: 1.5, borderColor: "rgba(218,220,224,0.28)",
+    },
+    voiceArc: {
+      position: "absolute", bottom: 8, alignSelf: "center", width: 208, height: 34,
+      flexDirection: "row", alignItems: "flex-end", justifyContent: "center",
+    },
     voiceArcBar: {
-      position: "absolute",
-      width: 4,
+      width: 3,
       borderRadius: 3,
-      backgroundColor: "#d8dbe0",
+      marginHorizontal: 2,
+      backgroundColor: "#dfe0e2",
+    },
+    voiceOrbGlow: {
+      position: "absolute", top: 58, alignSelf: "center", width: 142, height: 142,
+      borderRadius: 71, backgroundColor: "rgba(222,224,228,0.23)",
+      shadowColor: "#fff", shadowOpacity: 0.56, shadowRadius: 35, shadowOffset: { width: 0, height: 0 },
     },
     voiceOrb: {
-      width: 148,
-      height: 148,
-      borderRadius: 74,
-      backgroundColor: "#414752",
+      position: "absolute", top: 72, alignSelf: "center", width: 116, height: 116,
+      borderRadius: 58,
+      backgroundColor: "#aeb0b4",
       alignItems: "center",
       justifyContent: "center",
       shadowColor: "#fff",
-      shadowOpacity: 0.18,
-      shadowRadius: 35,
+      shadowOpacity: 0.42,
+      shadowRadius: 24,
+      shadowOffset: { width: 0, height: 0 },
     },
-    voiceStar: { fontSize: 44, color: "#fff" },
+    voiceOrbHighlight: {
+      width: 78, height: 78, borderRadius: 39,
+      backgroundColor: "rgba(245,246,248,0.24)",
+      borderWidth: 1, borderColor: "rgba(255,255,255,0.14)",
+    },
     voiceStatus: {
-      color: "#d8dbe2",
-      fontSize: 14,
-      marginTop: 12,
+      color: "#f1f2f4",
+      fontSize: 21,
+      fontWeight: "500",
+      marginTop: 3,
       textAlign: "center",
       maxWidth: 260,
-      lineHeight: 20,
+      lineHeight: 27,
     },
+    voiceSubtitle: { color: "#858a92", fontSize: 13, marginTop: 8, textAlign: "center" },
+    voiceDetailsToggle: { marginTop: 8, paddingHorizontal: 10, paddingVertical: 4 },
+    voiceDetailsText: { color: "#777d86", fontSize: 11 },
+    voiceDebugPanel: { marginTop: 5, paddingHorizontal: 12, maxWidth: 360 },
     voiceDiagnostics: {
-      color: "#858b95",
-      fontSize: 11,
-      marginTop: 6,
+      color: "#777d86",
+      fontSize: 10,
+      marginTop: 3,
       textAlign: "center",
+      lineHeight: 14,
     },
     muteControl: {
-      height: 48,
-      minWidth: 118,
-      borderRadius: 24,
-      backgroundColor: "#20232a",
+      height: 52,
+      minWidth: 148,
+      borderRadius: 26,
+      backgroundColor: "#111317",
+      borderWidth: 1.5,
+      borderColor: "#747982",
       justifyContent: "center",
       alignItems: "center",
+      flexDirection: "row",
+      paddingHorizontal: 20,
     },
-    muteControlText: { color: "#fff", fontSize: 14 },
+    muteControlIcon: { width: 22, height: 24, alignItems: "center", justifyContent: "center", marginRight: 9 },
+    micCapsule: { width: 9, height: 14, borderRadius: 5, borderWidth: 1.7, borderColor: "#f5f5f6", marginTop: -4 },
+    micBase: { position: "absolute", bottom: 2, width: 16, height: 9, borderBottomWidth: 1.5, borderLeftWidth: 1.5, borderRightWidth: 1.5, borderColor: "#f5f5f6", borderBottomLeftRadius: 8, borderBottomRightRadius: 8 },
+    micSlash: { position: "absolute", width: 25, height: 1.5, backgroundColor: "#f5f5f6", transform: [{ rotate: "-48deg" }] },
+    muteControlText: { color: "#f5f5f6", fontSize: 15, fontWeight: "600" },
     connectorCredentialBox: {
       marginTop: 10,
       paddingTop: 10,
