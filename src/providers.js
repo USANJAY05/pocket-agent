@@ -14,11 +14,11 @@ export const PROVIDERS = {
   gemini: {
     label: "Google Gemini",
     models: [
-      { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite · Free tier" },
-      { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite · Free tier" },
-      { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash · Free tier" },
-      { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash · Free tier" },
-      { id: "gemini-helium", label: "Gemini Helium · Free tier" },
+      { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite" },
+      { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
+      { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash" },
+      { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" },
+      { id: "gemini-helium", label: "Gemini Helium" },
     ],
   },
 };
@@ -28,18 +28,306 @@ export const MODEL_CATEGORIES = {
   image: "Image generation",
   speech: "Speech",
   decision: "Decision",
+  agents: "Agents",
+  other: "Other models",
 };
 
+// Shared app vocabulary. Keep the native provider model ID for requests;
+// universalCategory maps capability only and does not claim models are
+// behaviorally interchangeable.
+export const UNIVERSAL_MODEL_CATEGORIES = ["language", "image", "speech", "decision", "agents", "other"];
+// Canonical names describe units/windows only. Providers may scope, expose, or
+// omit these values differently; absent values must stay null/unavailable.
+export const UNIVERSAL_LIMIT_FIELDS = {
+  requestsPerMinute: { unit: "requests", window: "minute" },
+  tokensPerMinute: { unit: "tokens", window: "minute" },
+  requestsPerDay: { unit: "requests", window: "day" },
+  spend: { unit: "provider currency", window: "provider-defined" },
+};
+export const PROVIDER_LIMIT_TERMS = {
+  gemini: {
+    label: "Google AI Studio",
+    scope: "project + model",
+    requestMinute: "RPM",
+    tokenMinute: "TPM",
+    requestDay: "RPD",
+    liveSnapshot: "dashboard_only",
+    modelFallback: "same_provider_client_retry",
+    note: "Gemini API key endpoints do not return aggregate project quota or remaining usage.",
+  },
+  openrouter: {
+    label: "OpenRouter",
+    scope: "key + model/provider route",
+    requestMinute: "X-Ratelimit-*-Requests response headers when a capacity policy applies; other 429 headers have a different scope",
+    tokenMinute: "X-Ratelimit-*-Tokens response headers when a capacity policy applies",
+    requestDay: "provider/account policy; not a universal fixed RPD field",
+    liveSnapshot: "key_endpoint_and_response_headers",
+    modelFallback: "server_side_models_array",
+    note: "Key usage/budget fields and retry/rate-limit headers are available; account credits require a management credential.",
+  },
+};
+
+const lastLimitObservations = Object.create(null);
+export function getProviderLimitObservation(provider) {
+  return lastLimitObservations[provider] || null;
+}
+
+function normalizeOpenRouterResponseLimits(response) {
+  const get = (name) => response?.headers?.get?.(name) || response?.getResponseHeader?.(name) || null;
+  const metric = (kind) => {
+    const suffix = kind === "requests" ? "Requests" : "Tokens";
+    const limit = get(`X-Ratelimit-Limit-${suffix}`);
+    const remaining = get(`X-Ratelimit-Remaining-${suffix}`);
+    const reset = get(`X-Ratelimit-Reset-${suffix}`);
+    return limit == null && remaining == null && reset == null ? null : {
+      limit: limit == null ? null : Number(limit),
+      remaining: remaining == null ? null : Number(remaining),
+      resetAt: reset,
+      scope: "provider capacity policy for this response",
+      source: "OpenRouter response headers",
+    };
+  };
+  const requestLimit = metric("requests");
+  const tokenLimit = metric("tokens");
+  const generic = get("X-RateLimit-Limit") == null && get("X-RateLimit-Remaining") == null && get("X-RateLimit-Reset") == null ? null : {
+    limit: get("X-RateLimit-Limit") == null ? null : Number(get("X-RateLimit-Limit")),
+    remaining: get("X-RateLimit-Remaining") == null ? null : Number(get("X-RateLimit-Remaining")),
+    resetAt: get("X-RateLimit-Reset"),
+    scope: "OpenRouter platform limit; exact scope comes from error metadata",
+    source: "OpenRouter response headers",
+  };
+  return requestLimit || tokenLimit || generic ? {
+    provider: "openrouter",
+    requestLimit,
+    tokenLimit,
+    platformLimit: generic,
+    observedAt: Date.now(),
+  } : null;
+}
+
+const classifyGeminiModel = (model) => {
+  const id = String(model.baseModelId || model.name || "").replace(/^models\//, "").toLowerCase();
+  const label = String(model.displayName || id).toLowerCase();
+  const methods = (Array.isArray(model.supportedGenerationMethods) ? model.supportedGenerationMethods : [])
+    .map((method) => String(method).toLowerCase());
+  const joined = `${id} ${label} ${methods.join(" ")}`;
+  if (/decision/.test(joined) || methods.some((method) => /decision/.test(method))) return "decision";
+  if (/agent|deep research/.test(joined)) return "agents";
+  if (/bidi|live|audio|transcrib|\btts\b|speech/.test(joined) || methods.some((method) => /bidigeneratecontent/.test(method))) return "speech";
+  if (/image|imagen|banana|\bveo\b/.test(joined) || methods.some((method) => /image/.test(method))) return "image";
+  if (methods.some((method) => /generatecontent|generatemessage/.test(method))) return "language";
+  return "other";
+};
+
+/** Fetch the live Gemini API model inventory, following every ListModels page.
+ * Google returns model metadata/capabilities here, not project RPM/TPM/RPD. */
+export async function fetchGeminiModelCatalog(apiKey, { signal, pageSize = 100 } = {}) {
+  const key = String(apiKey || "").trim();
+  if (!key) throw new Error("Add a Google AI Studio API key before refreshing the Gemini model catalog.");
+  const models = [];
+  const seen = new Set();
+  let pageToken = "";
+  let pages = 0;
+  do {
+    const requestedPageSize = Math.max(1, Math.min(1000, Number(pageSize) || 100));
+    const query = `pageSize=${requestedPageSize}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`;
+    let response;
+    try {
+      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?${query}`, {
+        method: "GET",
+        headers: { Accept: "application/json", "x-goog-api-key": key },
+        signal,
+      });
+    } catch (error) {
+      if (signal?.aborted) throw new Error("Model catalog refresh cancelled.");
+      throw new Error(`Could not reach Google model catalog: ${error.message || "check the internet connection"}`);
+    }
+    const raw = await response.text();
+    let payload = {};
+    try { payload = raw ? JSON.parse(raw) : {}; } catch (_) {}
+    if (!response.ok) {
+      const detail = payload.error?.message || `Google model catalog request failed (${response.status}).`;
+      const error = new Error(detail);
+      error.status = response.status;
+      throw error;
+    }
+    for (const model of Array.isArray(payload.models) ? payload.models : []) {
+      const id = String(model.baseModelId || model.name || "").replace(/^models\//, "").trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const methods = Array.isArray(model.supportedGenerationMethods)
+        ? model.supportedGenerationMethods.map((method) => String(method)).slice(0, 20)
+        : [];
+      const category = classifyGeminiModel({ ...model, baseModelId: id });
+      models.push({
+        id,
+        label: String(model.displayName || id).slice(0, 128),
+        description: String(model.description || "").slice(0, 500),
+        provider: "gemini",
+        category,
+        universalCategory: category,
+        nativeProvider: "gemini",
+        nativeName: id,
+        supportedMethods: methods,
+        supportsLiveAudio: methods.some((method) => /bidiGenerateContent/i.test(method)) || /(?:^|[-_ ])(?:live|native-audio|audio-dialog)(?:$|[-_ ])/i.test(`${id} ${model.displayName || ""}`),
+        inputTokenLimit: Number(model.inputTokenLimit) || 0,
+        outputTokenLimit: Number(model.outputTokenLimit) || 0,
+      });
+    }
+    pageToken = typeof payload.nextPageToken === "string" ? payload.nextPageToken : "";
+    pages += 1;
+    if (pages >= 100 && pageToken) throw new Error("Google returned too many model pages; refresh again later.");
+  } while (pageToken);
+  return { models, pages, refreshedAt: Date.now() };
+}
+
+function openRouterCategory(model) {
+  const input = (model.architecture?.input_modalities || []).map((value) => String(value).toLowerCase());
+  const output = (model.architecture?.output_modalities || []).map((value) => String(value).toLowerCase());
+  const search = `${model.id || ""} ${model.name || ""} ${model.description || ""}`.toLowerCase();
+  if (output.some((value) => value === "decisions" || value.includes("decision"))) return "decision";
+  const endpoints = (model.endpoints || []).map((endpoint) => String(endpoint));
+  if (output.includes("image") && endpoints.some((endpoint) => endpoint.includes("/images"))) return "image";
+  if (output.some((value) => ["speech", "audio", "transcription"].includes(value))) return "speech";
+  if (/deep research|agent/.test(search)) return "agents";
+  if (output.includes("text") || model.endpoints?.some((endpoint) => String(endpoint).includes("chat/completions"))) return "language";
+  if (input.some((value) => ["text", "image", "audio", "file"].includes(value))) return "language";
+  return "other";
+}
+
+/** OpenRouter's catalog is offset/limit paginated; only compact metadata is cached. */
+export async function fetchOpenRouterModelCatalog(apiKey, { signal, pageSize = 500 } = {}) {
+  const key = String(apiKey || "").trim();
+  if (!key) throw new Error("Add an OpenRouter API key before refreshing its model catalog.");
+  const limit = Math.max(1, Math.min(1000, Number(pageSize) || 500));
+  const models = [];
+  const seen = new Set();
+  let offset = 0;
+  let pages = 0;
+  while (pages < 100) {
+    const query = `limit=${limit}&offset=${offset}&output_modalities=all`;
+    let response;
+    try {
+      response = await fetch(`https://openrouter.ai/api/v1/models?${query}`, {
+        method: "GET",
+        headers: { Accept: "application/json", Authorization: `Bearer ${key}` },
+        signal,
+      });
+    } catch (error) {
+      if (signal?.aborted) throw new Error("Model catalog refresh cancelled.");
+      throw new Error(`Could not reach OpenRouter model catalog: ${error.message || "check the internet connection"}`);
+    }
+    const raw = await response.text();
+    let payload = {};
+    try { payload = raw ? JSON.parse(raw) : {}; } catch (_) {}
+    if (!response.ok) {
+      const error = new Error(payload.error?.message || `OpenRouter model catalog request failed (${response.status}).`);
+      error.status = response.status;
+      throw error;
+    }
+    const page = Array.isArray(payload.data) ? payload.data : [];
+    for (const model of page) {
+      const id = String(model.id || "").trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const supportedParameters = (Array.isArray(model.supported_parameters) ? model.supported_parameters : []).map(String).slice(0, 40);
+      const inputModalities = (model.architecture?.input_modalities || []).map(String).slice(0, 12);
+      const outputModalities = (model.architecture?.output_modalities || []).map(String).slice(0, 12);
+      const category = openRouterCategory(model);
+      models.push({
+        id,
+        label: String(model.name || id).slice(0, 128),
+        description: String(model.description || "").slice(0, 400),
+        provider: "openrouter",
+        category,
+        universalCategory: category,
+        nativeProvider: "openrouter",
+        nativeName: id,
+        supportedMethods: supportedParameters,
+        supportsTools: supportedParameters.includes("tools"),
+        inputModalities,
+        outputModalities,
+        endpoints: (Array.isArray(model.endpoints) ? model.endpoints : []).map(String).slice(0, 20),
+        inputTokenLimit: Number(model.context_length) || 0,
+        outputTokenLimit: Number(model.top_provider?.max_completion_tokens) || 0,
+        promptPricePerToken: Number(model.pricing?.prompt) || 0,
+        completionPricePerToken: Number(model.pricing?.completion) || 0,
+        pricingKnown: !!model.pricing && model.pricing.prompt != null && model.pricing.completion != null,
+      });
+    }
+    pages += 1;
+    offset += page.length;
+    if (page.length < limit) return { models, pages, refreshedAt: Date.now() };
+  }
+  throw new Error("OpenRouter returned too many catalog pages; refresh again later.");
+}
+
+/** Returns sanitized per-key usage/budget fields. The secret itself is never returned. */
+export async function fetchOpenRouterKeyStatus(apiKey, { signal } = {}) {
+  const key = String(apiKey || "").trim();
+  if (!key) throw new Error("Add an OpenRouter API key to inspect its usage.");
+  const response = await fetch("https://openrouter.ai/api/v1/key", {
+    method: "GET",
+    headers: { Accept: "application/json", Authorization: `Bearer ${key}` },
+    signal,
+  });
+  const raw = await response.text();
+  let payload = {};
+  try { payload = raw ? JSON.parse(raw) : {}; } catch (_) {}
+  if (!response.ok) {
+    const error = new Error(payload.error?.message || `OpenRouter key usage request failed (${response.status}).`);
+    error.status = response.status;
+    throw error;
+  }
+  const data = payload.data || {};
+  return {
+    provider: "openrouter",
+    scope: "key",
+    usage: Number(data.usage) || 0,
+    usageDaily: Number(data.usage_daily) || 0,
+    usageWeekly: Number(data.usage_weekly) || 0,
+    usageMonthly: Number(data.usage_monthly) || 0,
+    limit: data.limit == null ? null : Number(data.limit),
+    limitReset: data.limit_reset == null ? null : String(data.limit_reset),
+    limitRemaining: data.limit_remaining == null ? null : Number(data.limit_remaining),
+    isLimitless: data.limit == null && data.limit_remaining == null || !!data.is_limitless,
+    freeModelDailyRequests: data.free_model_daily_requests && typeof data.free_model_daily_requests === "object" ? {
+      used: Number(data.free_model_daily_requests.used) || 0,
+      limit: Number(data.free_model_daily_requests.limit) || 0,
+      remaining: Number(data.free_model_daily_requests.remaining) || 0,
+      window: "UTC day",
+    } : null,
+    budgets: Array.isArray(data.budgets) ? data.budgets.slice(0, 20).map((budget) => ({
+      scope: String(budget.scope || "unknown").slice(0, 80),
+      limitUSD: budget.limit_usd == null ? null : Number(budget.limit_usd),
+      remainingUSD: budget.remaining_usd == null ? null : Number(budget.remaining_usd),
+      spendUSD: budget.spend_usd == null ? null : Number(budget.spend_usd),
+      resetsAt: budget.resets_at == null ? null : String(budget.resets_at).slice(0, 80),
+      resetInterval: budget.reset_interval == null ? null : String(budget.reset_interval).slice(0, 40),
+      includesBYOK: !!budget.include_byok,
+    })) : [],
+    effectiveBudget: data.effective_budget && typeof data.effective_budget === "object" ? {
+      scope: String(data.effective_budget.scope || "unknown").slice(0, 80),
+      limitUSD: data.effective_budget.limit_usd == null ? null : Number(data.effective_budget.limit_usd),
+      remainingUSD: data.effective_budget.remaining_usd == null ? null : Number(data.effective_budget.remaining_usd),
+      spendUSD: data.effective_budget.spend_usd == null ? null : Number(data.effective_budget.spend_usd),
+      resetsAt: data.effective_budget.resets_at == null ? null : String(data.effective_budget.resets_at).slice(0, 80),
+      resetInterval: data.effective_budget.reset_interval == null ? null : String(data.effective_budget.reset_interval).slice(0, 40),
+    } : null,
+    observedAt: Date.now(),
+  };
+}
+
 export const IMAGE_MODELS = [
-  { id: "gemini-nano-banana-3", label: "Nano Banana 3 · paid", provider: "gemini", freeTier: false },
-  { id: "gemini-nano-banana-2.1", label: "Nano Banana 2.1 · paid", provider: "gemini", freeTier: false },
-  { id: "gemini-3.1-flash-image", label: "Nano Banana 2 · paid", provider: "gemini", freeTier: false },
-  { id: "gemini-3.1-flash-lite-image", label: "Nano Banana 2 Lite · paid", provider: "gemini", freeTier: false },
+      { id: "gemini-nano-banana-3", label: "Nano Banana 3", provider: "gemini" },
+      { id: "gemini-nano-banana-2.1", label: "Nano Banana 2.1", provider: "gemini" },
+      { id: "gemini-3.1-flash-image", label: "Nano Banana 2", provider: "gemini" },
+  { id: "gemini-3.1-flash-lite-image", label: "Nano Banana 2 Lite", provider: "gemini" },
 ];
 
 export const SPEECH_MODELS = [
-  { id: "gemini-3.8-live", label: "Gemini 3.8 Live · Free tier · Low latency", provider: "gemini" },
-  { id: "gemini-live-1", label: "Gemini Live 1 · Free tier", provider: "gemini" },
+  { id: "gemini-3.8-live", label: "Gemini 3.8 Live · low latency", provider: "gemini", supportsLiveAudio: true },
+  { id: "gemini-live-1", label: "Gemini Live 1", provider: "gemini", supportsLiveAudio: true },
 ];
 
 export const DECISION_MODELS = [
@@ -90,6 +378,27 @@ function rateLimited(error) {
   return status === 429 || /quota|resource[_ ]exhausted|rate.?limit|too many requests|requests per (minute|day)|token.*per minute|per.?minute.*token/i.test(detail);
 }
 
+function providerRetryAfterMs(response, bodyText = "") {
+  const getHeader = (name) => response?.headers?.get?.(name) || response?.getResponseHeader?.(name);
+  const rawHeader = getHeader("Retry-After");
+  if (rawHeader) {
+    const seconds = Number(rawHeader);
+    if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
+    const date = Date.parse(rawHeader);
+    if (Number.isFinite(date) && date > Date.now()) return date - Date.now();
+  }
+  // OpenRouter documents X-RateLimit-Reset as a Unix epoch in milliseconds.
+  const resetAt = Number(getHeader("X-RateLimit-Reset"));
+  if (Number.isFinite(resetAt) && resetAt > Date.now()) return resetAt - Date.now();
+  try {
+    const payload = JSON.parse(bodyText || "{}");
+    const retry = (payload.error?.details || []).map((detail) => String(detail.retryDelay || "")).find(Boolean);
+    const match = retry && retry.match(/^(\d+(?:\.\d+)?)s$/i);
+    if (match) return Number(match[1]) * 1000;
+  } catch (_) {}
+  return 0;
+}
+
 function keysReady(keys, provider, category, cooldowns) {
   const all = (Array.isArray(keys) ? keys : [keys])
     .map((value, index) => ({ key: String(value || "").trim(), index }))
@@ -102,7 +411,8 @@ function keysReady(keys, provider, category, cooldowns) {
 function pauseLimitedKey(error, provider, category, index, keyCooldownDays, onKeyCooldown) {
   if (!rateLimited(error)) return null;
   const days = Math.max(1, Math.min(30, Number(keyCooldownDays?.[category]) || 2));
-  const until = Date.now() + days * 24 * 60 * 60 * 1000;
+  const retryAfter = Math.max(0, Math.min(30 * 86400000, Number(error.retryAfterMs) || 0));
+  const until = Date.now() + (retryAfter || days * 24 * 60 * 60 * 1000);
   const id = keyCooldownId(category, provider, index);
   onKeyCooldown?.({ id, provider, category, index, until });
   error.keyCooldownUntil = until;
@@ -133,6 +443,15 @@ export function parseSSEData(data, provider) {
     packet = JSON.parse(data);
   } catch (_) {
     return "";
+  }
+  if (provider === "openrouter" && packet.error) {
+    const detail = packet.error;
+    const error = new Error(String(detail.message || "OpenRouter returned a streamed error."));
+    error.status = Number(detail.code || detail.status) || 0;
+    error.limitSource = String(detail.metadata?.limit_source || "").slice(0, 100) || null;
+    error.retryable = retryable(error.status, data);
+    error.body = data;
+    throw error;
   }
   if (provider === "openrouter")
     return (
@@ -282,11 +601,25 @@ function postSSE({ url, headers, body, signal, provider, onDelta }) {
     let pending = "";
     let answer = "";
     let settled = false;
+    const recordLimits = () => {
+      if (provider !== "openrouter") return;
+      lastLimitObservations.openrouter = normalizeOpenRouterResponseLimits(xhr) || {
+        provider: "openrouter",
+        requestLimit: null,
+        tokenLimit: null,
+        platformLimit: null,
+        note: "This response did not include rate-limit headers for these fields.",
+        observedAt: Date.now(),
+      };
+      lastLimitObservations.openrouter.model = body.model || (Array.isArray(body.models) ? body.models[0] : null) || null;
+    };
     const fail = (error) => {
       if (settled) return;
       settled = true;
       if (signal) signal.removeEventListener("abort", abort);
       error.received = answer.length > 0;
+      error.partialText = answer;
+      error.normalizedLimits = getProviderLimitObservation(provider);
       reject(error);
     };
     const finish = (value) => {
@@ -296,7 +629,7 @@ function postSSE({ url, headers, body, signal, provider, onDelta }) {
       resolve(value);
     };
     const append = (chunk) => {
-      if (!chunk) return;
+      if (!chunk || settled) return;
       answer += chunk;
       if (onDelta) onDelta(chunk);
     };
@@ -304,11 +637,24 @@ function postSSE({ url, headers, body, signal, provider, onDelta }) {
       const lines = pending.split(/\r?\n/);
       const tail = final ? "" : lines.pop();
       lines.forEach((line) => {
-        if (line.indexOf("data:") === 0)
-          append(parseSSEData(line.slice(5).trim(), provider));
+        if (settled || line.indexOf("data:") !== 0) return;
+        const data = line.slice(5).trim();
+        try {
+          append(parseSSEData(data, provider));
+        } catch (error) {
+          error.retryAfterMs = providerRetryAfterMs(xhr, data);
+          fail(error);
+        }
       });
-      if (final && tail && tail.indexOf("data:") === 0)
-        append(parseSSEData(tail.slice(5).trim(), provider));
+      if (final && !settled && tail && tail.indexOf("data:") === 0) {
+        const data = tail.slice(5).trim();
+        try {
+          append(parseSSEData(data, provider));
+        } catch (error) {
+          error.retryAfterMs = providerRetryAfterMs(xhr, data);
+          fail(error);
+        }
+      }
       pending = tail;
     };
     const consumeResponse = (final) => {
@@ -333,21 +679,27 @@ function postSSE({ url, headers, body, signal, provider, onDelta }) {
     Object.keys(headers || {}).forEach((name) =>
       xhr.setRequestHeader(name, headers[name])
     );
-    xhr.onprogress = () => consumeResponse(false);
+    xhr.onprogress = () => {
+      recordLimits();
+      consumeResponse(false);
+    };
     xhr.onload = () => {
+      recordLimits();
       if (xhr.status < 200 || xhr.status >= 300) {
         const bodyText = xhr.responseText || "";
         let message = bodyText;
+        let parsed = {};
         try {
-          message =
-            (JSON.parse(bodyText).error &&
-              JSON.parse(bodyText).error.message) ||
-            bodyText;
+          parsed = JSON.parse(bodyText);
+          message = (parsed.error && parsed.error.message) || bodyText;
         } catch (_) {}
         const error = new Error(
           message || `${provider} request failed (${xhr.status}).`
         );
         error.status = xhr.status;
+        error.limitSource = String(parsed.error?.metadata?.limit_source || "").slice(0, 100) || null;
+        error.retryAfterMs = providerRetryAfterMs(xhr, bodyText);
+        error.normalizedLimits = getProviderLimitObservation(provider);
         error.retryable = retryable(xhr.status, bodyText);
         fail(error);
         return;
@@ -414,11 +766,9 @@ async function attachmentParts(message) {
   return result;
 }
 
-export async function generateImageReply({ model, keys, messages, signal, keyCooldowns = {}, keyCooldownDays, onKeyCooldown }) {
-  const selectedModel = IMAGE_MODELS.find((item) => item.id === model) || IMAGE_MODELS[0];
-  if (selectedModel.freeTier === false) {
-    throw new Error("Google currently lists Nano Banana image models as unavailable on the Gemini API free tier. No request was sent. Image generation requires a billing-enabled project.");
-  }
+export async function generateImageReply({ model, modelCatalog = [], keys, messages, signal, keyCooldowns = {}, keyCooldownDays, onKeyCooldown }) {
+  const selectedModel = [...IMAGE_MODELS, ...(Array.isArray(modelCatalog) ? modelCatalog : [])]
+    .find((item) => item.id === model && (item.category === "image" || IMAGE_MODELS.some((seed) => seed.id === item.id))) || IMAGE_MODELS[0];
   const available = keysReady(keys, selectedModel.provider, "image", keyCooldowns);
   if (!available.length)
     throw noReadyKeysError(selectedModel.provider, "image", keyCooldowns) || new Error(`Add your ${PROVIDERS[selectedModel.provider].label} API key in Settings to use ${selectedModel.label}.`);
@@ -469,6 +819,7 @@ export async function generateImageReply({ model, keys, messages, signal, keyCoo
           const detail = payload.error && payload.error.message;
           const error = new Error(detail || `${selectedModel.label} request failed (${response.status}).`);
           error.status = response.status;
+          error.retryAfterMs = providerRetryAfterMs(response, raw);
           error.retryable = retryable(response.status, raw);
           throw error;
         }
@@ -531,6 +882,7 @@ export async function generateImageReply({ model, keys, messages, signal, keyCoo
         const detail = payload.error && payload.error.message;
         const error = new Error(detail || `${selectedModel.label} request failed (${response.status}).`);
         error.status = response.status;
+        error.retryAfterMs = providerRetryAfterMs(response, raw);
         error.retryable = retryable(response.status, raw);
         throw error;
       }
@@ -634,6 +986,7 @@ export async function evaluateDecision({ model, keys, input, attachments, questi
         const detail = payload.error && payload.error.message;
         const error = new Error(detail || `Gemini Decisions request failed (${response.status}).`);
         error.status = response.status;
+        error.retryAfterMs = providerRetryAfterMs(response, raw);
         error.retryable = retryable(response.status, raw);
         throw error;
       }
@@ -649,7 +1002,7 @@ export async function evaluateDecision({ model, keys, input, attachments, questi
   throw lastError || new Error("All saved Google API keys failed.");
 }
 
-export async function requestConnectorCalls({ provider, model, keys, messages, conversation, systemPrompt, tools, signal, requireTool = false, keyCooldowns = {}, keyCooldownDays, onKeyCooldown }) {
+export async function requestConnectorCalls({ provider, model, keys, messages, conversation, systemPrompt, tools, signal, requireTool = false, keyCooldowns = {}, keyCooldownDays, onKeyCooldown, fallbackModels = [] }) {
   const available = keysReady(keys, provider, "llm", keyCooldowns);
   if (!available.length) throw noReadyKeysError(provider, "llm", keyCooldowns) || new Error(`Add your ${PROVIDERS[provider].label} API key in Settings first.`);
   const chatMessages = Array.isArray(conversation)
@@ -690,7 +1043,7 @@ export async function requestConnectorCalls({ provider, model, keys, messages, c
             "X-Title": "Packet Agent",
           },
           body: JSON.stringify({
-            model,
+            ...(fallbackModels.length ? { models: [model, ...fallbackModels] } : { model }),
             stream: false,
             messages: [
               ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
@@ -743,6 +1096,7 @@ export async function requestConnectorCalls({ provider, model, keys, messages, c
         const detail = payload.error && payload.error.message;
         const error = new Error(detail || `${PROVIDERS[provider].label} connector request failed (${response.status}).`);
         error.status = response.status;
+        error.retryAfterMs = providerRetryAfterMs(response, raw);
         error.retryable = retryable(response.status, raw);
         throw error;
       }
@@ -789,6 +1143,8 @@ export async function runConnectorAgent({
   keyCooldowns = {},
   keyCooldownDays,
   onKeyCooldown,
+  fallbackModels = [],
+  onModelFallback,
 }) {
   const activeCooldowns = { ...keyCooldowns };
   const recordCooldown = (entry) => {
@@ -816,6 +1172,7 @@ export async function runConnectorAgent({
       keyCooldowns: activeCooldowns,
       keyCooldownDays,
       onKeyCooldown: recordCooldown,
+      fallbackModels,
     }),
     execute: executeTool,
     appendToolResults: (conversation, results) => {
@@ -853,6 +1210,8 @@ export async function streamReply({
   keyCooldowns = {},
   keyCooldownDays,
   onKeyCooldown,
+  fallbackModels = [],
+  onModelFallback,
 }) {
   const available = keysReady(keys, provider, "llm", keyCooldowns);
   if (!available.length)
@@ -863,9 +1222,19 @@ export async function streamReply({
   for (const message of messages || [])
     prepared.push({ message, attachments: await attachmentParts(message) });
   let lastError;
-  for (const entry of available) {
-    const key = entry.key;
-    try {
+  const candidates = [model, ...fallbackModels].filter((value, index, all) => typeof value === "string" && value && all.indexOf(value) === index);
+  let partialText = "";
+  for (let modelIndex = 0; modelIndex < candidates.length; modelIndex += 1) {
+    const attemptModel = candidates[modelIndex];
+    const attemptMessages = prepared.slice();
+    if (partialText) {
+      attemptMessages.push({ message: { role: "assistant", text: partialText }, attachments: [] });
+      attemptMessages.push({ message: { role: "user", text: "Continue the interrupted answer from its last words. Do not repeat the text already given; finish the same response." }, attachments: [] });
+    }
+    let modelFallbackAllowed = false;
+    for (const entry of available) {
+      const key = entry.key;
+      try {
       let url, headers, body;
       if (provider === "openrouter") {
         url = "https://openrouter.ai/api/v1/chat/completions";
@@ -874,14 +1243,15 @@ export async function streamReply({
           "HTTP-Referer": "https://pocketchat.local",
           "X-Title": "Packet Agent",
         };
+        const routerFallbacks = candidates.slice(modelIndex);
         body = {
-          model,
+          ...(routerFallbacks.length > 1 ? { models: routerFallbacks } : { model: attemptModel }),
           stream: true,
           messages: [
             ...(systemPrompt
               ? [{ role: "system", content: systemPrompt }]
               : []),
-            ...prepared.map(({ message, attachments }) => {
+            ...attemptMessages.map(({ message, attachments }) => {
               const text = String(message.text || message.content || "");
               if (!attachments.length) return { role: message.role, content: text };
               const content = [{ type: "text", text }];
@@ -907,11 +1277,11 @@ export async function streamReply({
         };
       } else {
         url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          model
+          attemptModel
         )}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
         headers = {};
         const contents = [];
-        prepared.forEach(({ message, attachments }) => {
+        attemptMessages.forEach(({ message, attachments }) => {
           if (message.role === "system") return;
           const parts = [];
           const text = String(message.text || message.content || "");
@@ -937,8 +1307,21 @@ export async function streamReply({
       if (error.message === "Request cancelled.") throw error;
       lastError = error;
       pauseLimitedKey(error, provider, "llm", entry.index, keyCooldownDays, onKeyCooldown);
+      if (modelIndex < candidates.length - 1 && (
+        error.retryable || Number(error.status) === 429 || Number(error.status) >= 500 || !!error.received || /network request failed|timed out/i.test(String(error.message || ""))
+      )) {
+        if (error.partialText) partialText = partialText ? `${partialText}\n${error.partialText}` : error.partialText;
+        modelFallbackAllowed = true;
+        break;
+      }
       if (!error.retryable || error.received) throw error;
+      }
     }
+    if (modelFallbackAllowed) {
+      onModelFallback?.({ provider, from: attemptModel, to: candidates[modelIndex + 1], continuedPartial: !!partialText });
+      continue;
+    }
+    if (lastError) throw lastError;
   }
   throw lastError || new Error("All saved provider keys failed.");
 }

@@ -35,6 +35,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Packet Agent uses device authentication to approve custom connector changes.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Packet Agent can use your location only when you ask a location connector to do so.</string>
 	<key>NSContactsUsageDescription</key>

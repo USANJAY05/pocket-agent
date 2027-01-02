@@ -5,7 +5,8 @@ export const APP_ROUTES = Object.freeze({
   IMAGES: "Images",
   MORE: "More",
   SETTINGS: "Settings",
-  CUSTOM_BOTS: "Custom bots",
+  CUSTOM_AGENTS: "Custom Agent",
+  AGENT_CHAT: "Agent chat",
   CONNECTORS: "Connectors",
   DECISION: "Decision",
   RECENT: "Recent",
@@ -14,7 +15,7 @@ export const APP_ROUTES = Object.freeze({
 const routeNames = Object.keys(APP_ROUTES).map((key) => APP_ROUTES[key]);
 
 export function resolveRoute(target) {
-  return routeNames.includes(target) ? target : APP_ROUTES.HOME;
+  return target === "Custom bots" ? APP_ROUTES.CUSTOM_AGENTS : routeNames.includes(target) ? target : APP_ROUTES.HOME;
 }
 
 export function routeTransition(current, target) {
@@ -22,6 +23,6 @@ export function routeTransition(current, target) {
   return {
     name: next,
     changed: next !== current,
-    isConversation: next === APP_ROUTES.HOME || next === APP_ROUTES.IMAGES,
+    isConversation: next === APP_ROUTES.HOME || next === APP_ROUTES.IMAGES || next === APP_ROUTES.AGENT_CHAT,
   };
 }

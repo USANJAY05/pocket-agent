@@ -229,6 +229,100 @@ static NSString *PocketLocationAccessName(CLAuthorizationStatus status)
   }
 }
 
+@interface PocketMCPRequest : NSObject <NSURLSessionDataDelegate>
+@property(nonatomic, strong) NSMutableData *data;
+@property(nonatomic, strong) NSHTTPURLResponse *response;
+@property(nonatomic, strong) NSNumber *requestID;
+@property(nonatomic, assign) BOOL eventStream;
+@property(nonatomic, copy) RCTPromiseResolveBlock resolve;
+@property(nonatomic, copy) RCTPromiseRejectBlock reject;
+@end
+
+@implementation PocketMCPRequest
+
+- (void)resolveResponse
+{
+  if (!self.resolve) return;
+  NSMutableDictionary *headers = [NSMutableDictionary new];
+  for (id key in self.response.allHeaderFields) {
+    NSString *name = [[key description] lowercaseString];
+    if ([@[@"content-type", @"mcp-session-id"] containsObject:name]) {
+      headers[name] = [self.response.allHeaderFields[key] description];
+    }
+  }
+  self.resolve(@{
+    @"status": @(self.response.statusCode),
+    @"headers": headers,
+    @"body": [[NSString alloc] initWithData:self.data encoding:NSUTF8StringEncoding] ?: @""
+  });
+  self.resolve = nil;
+  self.reject = nil;
+}
+
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
+willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+        newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completion
+{
+  // Credentials are restricted to the endpoint the device owner approved.
+  completion(nil);
+}
+
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task
+didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSessionResponseDisposition))completion
+{
+  self.response = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
+  self.eventStream = [self.response.MIMEType.lowercaseString isEqualToString:@"text/event-stream"];
+  completion(self.response ? NSURLSessionResponseAllow : NSURLSessionResponseCancel);
+}
+
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data
+{
+  if (self.data.length + data.length > 1024 * 1024) {
+    self.reject(@"mcp_response_size", @"The MCP response exceeded 1 MB.", nil);
+    self.reject = nil;
+    self.resolve = nil;
+    [task cancel];
+    return;
+  }
+  [self.data appendData:data];
+  if (!self.eventStream || !self.requestID) return;
+  NSString *stream = [[NSString alloc] initWithData:self.data encoding:NSUTF8StringEncoding];
+  if (!stream) return; // This chunk can end in the middle of a UTF-8 character.
+  NSArray *events = [[stream stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"] componentsSeparatedByString:@"\n\n"];
+  for (NSUInteger index = 0; index + 1 < events.count; index++) {
+    NSMutableArray *lines = [NSMutableArray new];
+    for (NSString *line in [events[index] componentsSeparatedByString:@"\n"]) {
+      if (![line hasPrefix:@"data:"]) continue;
+      NSString *value = [line substringFromIndex:5];
+      [lines addObject:[value hasPrefix:@" "] ? [value substringFromIndex:1] : value];
+    }
+    if (!lines.count) continue;
+    NSData *json = [[lines componentsJoinedByString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding];
+    id message = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
+    if ([message isKindOfClass:NSDictionary.class] && [message[@"id"] isEqual:self.requestID]) {
+      [self resolveResponse];
+      [task cancel];
+      return;
+    }
+  }
+}
+
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error
+{
+  if (error) {
+    if (self.reject) {
+      NSString *message = error.code == NSURLErrorTimedOut
+        ? @"The MCP server did not respond in time."
+        : @"Could not connect to the MCP server over HTTPS.";
+      self.reject(@"mcp_network", message, nil);
+    }
+  } else {
+    [self resolveResponse];
+  }
+  [session finishTasksAndInvalidate];
+}
+@end
+
 @implementation PocketAudio
 RCT_EXPORT_MODULE(PocketAudio)
 
@@ -1186,6 +1280,54 @@ RCT_REMAP_METHOD(authenticateWithTouchID,
   }];
 }
 
+RCT_REMAP_METHOD(authenticateDeviceOwner,
+                 authenticateDeviceOwner:(NSString *)reason
+                 ownerResolver:(RCTPromiseResolveBlock)resolve
+                 ownerRejecter:(RCTPromiseRejectBlock)reject)
+{
+  LAContext *context = [LAContext new];
+  [context evaluatePolicy:LAPolicyDeviceOwnerAuthentication localizedReason:reason reply:^(BOOL success, NSError *error) {
+    if (success) resolve(@YES);
+    else if ([error.domain isEqualToString:LAErrorDomain] &&
+             (error.code == LAErrorUserCancel || error.code == LAErrorSystemCancel || error.code == LAErrorAppCancel)) resolve(@NO);
+    else reject(@"device_authentication", error.localizedDescription ?: @"Device authentication failed.", nil);
+  }];
+}
+
+RCT_REMAP_METHOD(postMCPRequest,
+                 postMCPRequest:(NSString *)endpoint
+                 mcpHeaders:(NSDictionary *)headers
+                 mcpBody:(NSString *)body
+                 mcpResolver:(RCTPromiseResolveBlock)resolve
+                 mcpRejecter:(RCTPromiseRejectBlock)reject)
+{
+  NSURLComponents *parts = [NSURLComponents componentsWithString:endpoint];
+  if (![parts.scheme.lowercaseString isEqualToString:@"https"] || !parts.host.length ||
+      parts.user != nil || parts.password != nil || parts.fragment != nil || parts.query != nil || !parts.URL) {
+    reject(@"mcp_endpoint", @"Enter a direct HTTPS MCP endpoint without credentials, query parameters, or a fragment.", nil);
+    return;
+  }
+  NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:parts.URL];
+  request.HTTPMethod = @"POST";
+  request.HTTPBody = [body dataUsingEncoding:NSUTF8StringEncoding];
+  for (NSString *key in @[@"Accept", @"Content-Type", @"Authorization", @"Mcp-Session-Id", @"MCP-Protocol-Version"]) {
+    if ([headers[key] isKindOfClass:NSString.class]) [request setValue:headers[key] forHTTPHeaderField:key];
+  }
+  NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+  config.HTTPCookieStorage = nil;
+  config.URLCredentialStorage = nil;
+  config.timeoutIntervalForRequest = 20;
+  config.timeoutIntervalForResource = 25;
+  PocketMCPRequest *delegate = [PocketMCPRequest new];
+  delegate.data = [NSMutableData new];
+  delegate.resolve = resolve;
+  delegate.reject = reject;
+  id message = [NSJSONSerialization JSONObjectWithData:request.HTTPBody options:0 error:nil];
+  if ([message isKindOfClass:NSDictionary.class] && [message[@"id"] isKindOfClass:NSNumber.class]) delegate.requestID = message[@"id"];
+  NSURLSession *session = [NSURLSession sessionWithConfiguration:config delegate:delegate delegateQueue:nil];
+  [[session dataTaskWithRequest:request] resume];
+}
+
 RCT_REMAP_METHOD(shareText,
                  shareText:(NSString *)text
                  shareResolver:(RCTPromiseResolveBlock)resolve
@@ -1544,6 +1686,39 @@ RCT_REMAP_METHOD(saveImageBase64,
   if (![data writeToURL:url options:NSDataWritingAtomic error:&error]) { reject(@"image_restore", error.localizedDescription ?: @"Could not restore the image.", error); return; }
   resolve(url.absoluteString);
   (void)mimeType;
+}
+
+RCT_REMAP_METHOD(shareAgentProfile,
+                 shareAgentProfile:(NSString *)json
+                 profileResolver:(RCTPromiseResolveBlock)resolve
+                 profileRejecter:(RCTPromiseRejectBlock)reject)
+{
+  if (json.length == 0 || json.length > 300000) {
+    reject(@"agent_profile_size", @"The agent profile is empty or too large.", nil);
+    return;
+  }
+  UIViewController *presenter = RCTPresentedViewController();
+  if (!presenter) {
+    reject(@"agent_profile_presenter", @"Could not open the share sheet.", nil);
+    return;
+  }
+  NSString *filename = [NSString stringWithFormat:@"Packet Agent Profile-%@.json", NSUUID.UUID.UUIDString];
+  NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:filename]];
+  NSError *error = nil;
+  NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
+  if (![data writeToURL:url options:NSDataWritingAtomic | NSDataWritingFileProtectionComplete error:&error]) {
+    reject(@"agent_profile_write", @"Could not prepare the agent profile.", error);
+    return;
+  }
+  UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
+  share.popoverPresentationController.sourceView = presenter.view;
+  share.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(presenter.view.bounds), CGRectGetMidY(presenter.view.bounds), 1, 1);
+  share.completionWithItemsHandler = ^(UIActivityType activityType, BOOL completed, NSArray *returnedItems, NSError *shareError) {
+    [[NSFileManager defaultManager] removeItemAtURL:url error:NULL];
+    if (shareError) reject(@"agent_profile_share", @"Could not share the agent profile.", shareError);
+    else resolve(@(completed));
+  };
+  [presenter presentViewController:share animated:YES completion:nil];
 }
 
 RCT_REMAP_METHOD(exportBackup,
